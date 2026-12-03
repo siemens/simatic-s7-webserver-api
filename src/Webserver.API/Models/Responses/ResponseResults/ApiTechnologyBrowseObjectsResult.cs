@@ -44,7 +44,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Models.Responses.ResponseResults
         /// <returns>The Hashcode</returns>
         public override int GetHashCode()
         {
-            return (Type, Objects).GetHashCode();
+            return (Type, SequenceHashCode.GetSequenceHashCode(Objects)).GetHashCode();
         }
 
         /// <summary>

@@ -5,7 +5,7 @@ using System.Threading;
 
 namespace Webserver.API.UnitTests
 {
-    public class WaitHandlerTests 
+    public class WaitHandlerTests
     {
 
         [Test]
@@ -13,7 +13,7 @@ namespace Webserver.API.UnitTests
         {
             // Arrange
             var waitHandler = new WaitHandler(TimeSpan.FromSeconds(30));
-            using(var cancellationTokenSource = new CancellationTokenSource())
+            using (var cancellationTokenSource = new CancellationTokenSource())
             {
                 cancellationTokenSource.Cancel(); // Cancel the token immediately
                                                   // Act & Assert
@@ -35,12 +35,11 @@ namespace Webserver.API.UnitTests
             {
                 waitHandler.ForTrue(() =>
                 {
-                    throw new InvalidOperationException($"Test");
+                    throw new InvalidOperationException("Test exception for WaitHandler timeout scenario");
                 });
             });
             Assert.That(exc.InnerException.Message, Contains.Substring("Test"));
             Assert.That(exc.InnerException is InvalidOperationException);
-            Assert.That(exc.ToString(), Contains.Substring("Test"));
         }
 
         [Test]

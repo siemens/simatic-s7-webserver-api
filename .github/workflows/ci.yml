@@ -121,6 +121,11 @@ jobs:
           dotnet-version: ${{ matrix.dotnet-sdk }}
 
       - name: Run tests for ${{ matrix.dotnet-tfm }}
+        env:
+          # The temp dir on ARM64 runners (/run/user/1001) is group-accessible,
+          # which makes VSTest's artifact directory verification fail with exit code 1
+          # even though all tests pass. Disable the check as suggested by VSTest.
+          VSTEST_DISABLE_ARTIFACTS_DIRECTORY_VERIFICATION: 1
         run: dotnet test --framework ${{ matrix.dotnet-tfm }} --collect:"XPlat Code Coverage" --runtime linux-arm64 /p:PlatformTarget=arm64
 
       - name: Upload coverage for ARM64 (${{ matrix.dotnet-tfm }})

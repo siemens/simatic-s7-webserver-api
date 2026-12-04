@@ -1083,6 +1083,18 @@ namespace Webserver.API.UnitTests
             Assert.That(equals1, Is.Not.EqualTo(not_equals5));
         }
         [Test]
+        public void ApiDiagnosticBuffer_Entry_EqualityHandlesMissingEvents()
+        {
+            var first = new ApiDiagnosticBuffer_Entry();
+            var second = new ApiDiagnosticBuffer_Entry();
+            var withEvent = new ApiDiagnosticBuffer_Entry { Event = new ApiDiagnosticBuffer_EntryEvent() };
+
+            Assert.That(first.Equals(second), Is.True);
+            Assert.That(first.GetHashCode(), Is.EqualTo(second.GetHashCode()));
+            Assert.That(first.Equals(withEvent), Is.False);
+            Assert.That(withEvent.Equals(first), Is.False);
+        }
+        [Test]
         public void ApiDiagnosticBuffer_EntryEvent_EqualsCheck()
         {
             ApiDiagnosticBuffer_EntryEvent equals1 = new ApiDiagnosticBuffer_EntryEvent() { Textlist_Id = 2, Text_Id = 5 };

@@ -57,6 +57,34 @@ namespace Webserver.API.UnitTests
         }
 
         [Test]
+        public async Task RetrieveAllAsync_FullBufferRollsOverWithEqualTimestamps_ReturnsLatestRead()
+        {
+            // Entry 4 rolls out when entry 0 arrives. Entries 2 and 3 have the same timestamp.
+            var partial = JObject.Parse(BuildResponse(2, 4, firstEntry: 3, maximumCount: 4));
+            var recent = JObject.Parse(BuildResponse(3, 4, maximumCount: 4));
+            var latest = JObject.Parse(BuildResponse(4, 4, maximumCount: 4));
+            var timestamp = partial["result"]["entries"][0]["timestamp"];
+            recent["result"]["entries"][2]["timestamp"] = timestamp.DeepClone();
+            latest["result"]["entries"][2]["timestamp"] = timestamp.DeepClone();
+            var fullReads = 0;
+            _mockHttp.When(HttpMethod.Post, $"https://{Ip}/api/jsonrpc")
+                .WithPartialContent("\"count\":1").Respond("application/json", BuildResponse(1, 4, maximumCount: 4));
+            _mockHttp.When(HttpMethod.Post, $"https://{Ip}/api/jsonrpc")
+                .WithPartialContent("\"count\":3").Respond("application/json", recent.ToString());
+            _mockHttp.When(HttpMethod.Post, $"https://{Ip}/api/jsonrpc")
+                .WithPartialContent("\"count\":4").Respond(() => Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+                {
+                    Content = new StringContent((++fullReads == 1 ? partial : latest).ToString())
+                }));
+
+            var result = await _retriever.RetrieveAllAsync(new CultureInfo("en-US"));
+
+            Assert.That(result.Entries.Select(entry => entry.Short_Text),
+                Is.EqualTo(new[] { "entry-0", "entry-1", "entry-2", "entry-3" }));
+            Assert.That(fullReads, Is.EqualTo(2));
+        }
+
+        [Test]
         public async Task RetrieveAllAsync_IncompleteMaximumResponse_MergesMatchingOverlap()
         {
             ExpectBrowse(1).Respond("application/json", BuildResponse(1, 4));
@@ -67,6 +95,56 @@ namespace Webserver.API.UnitTests
 
             Assert.That(result.Entries.Select(entry => entry.Short_Text), Is.EqualTo(new[] { "entry-1", "entry-2", "entry-3", "entry-4" }));
             Assert.That(result.Count_Current, Is.EqualTo(4));
+            _mockHttp.VerifyNoOutstandingExpectation();
+        }
+
+        [TestCase("short_text")]
+        [TestCase("event")]
+        public async Task RetrieveAllAsync_SameTimestampButDifferentEntry_UsesFullFallback(string changedAttribute)
+        {
+            var recent = JObject.Parse(BuildResponse(3, 4, firstEntry: 1));
+            var overlap = (JObject)recent["result"]["entries"][2];
+            if (changedAttribute == "event")
+            {
+                overlap["event"]["text_id"] = 999;
+            }
+            else
+            {
+                overlap["short_text"] = "different";
+            }
+            ExpectBrowse(1).Respond("application/json", BuildResponse(1, 4));
+            ExpectBrowse(3200).Respond("application/json", BuildResponse(2, 4, firstEntry: 3));
+            ExpectBrowse(3).Respond("application/json", recent.ToString(Formatting.None, Array.Empty<JsonConverter>()));
+            ExpectBrowse(3200).Respond("application/json", BuildResponse(4, 4, firstEntry: 10));
+
+            var result = await _retriever.RetrieveAllAsync(new CultureInfo("en-US"));
+
+            Assert.That(result.Entries.Select(entry => entry.Short_Text), Is.EqualTo(new[] { "entry-10", "entry-11", "entry-12", "entry-13" }));
+            _mockHttp.VerifyNoOutstandingExpectation();
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public async Task RetrieveAllAsync_OverlapWithoutEvent_HandlesBothNullAndMismatch(bool bothMissing)
+        {
+            var original = JObject.Parse(BuildResponse(2, 4, firstEntry: 3));
+            var recent = JObject.Parse(BuildResponse(3, 4, firstEntry: 1));
+            ((JObject)original["result"]["entries"][0]).Remove("event");
+            if (bothMissing)
+            {
+                ((JObject)recent["result"]["entries"][2]).Remove("event");
+            }
+            ExpectBrowse(1).Respond("application/json", BuildResponse(1, 4));
+            ExpectBrowse(3200).Respond("application/json", original.ToString(Formatting.None, Array.Empty<JsonConverter>()));
+            ExpectBrowse(3).Respond("application/json", recent.ToString(Formatting.None, Array.Empty<JsonConverter>()));
+            if (!bothMissing)
+            {
+                ExpectBrowse(3200).Respond("application/json", BuildResponse(4, 4, firstEntry: 10));
+            }
+
+            var result = await _retriever.RetrieveAllAsync(new CultureInfo("en-US"));
+
+            Assert.That(result.Entries[0].Short_Text, Is.EqualTo(bothMissing ? "entry-1" : "entry-10"));
             _mockHttp.VerifyNoOutstandingExpectation();
         }
 

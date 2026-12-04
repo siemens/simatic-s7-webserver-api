@@ -67,7 +67,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Models.ApiDiagnosticBuffer
                    (structure.Long_Text ?? "") == (this.Long_Text ?? "") &&
                    (structure.Short_Text ?? "") == (this.Short_Text ?? "") &&
                    (structure.Help_Text ?? "") == (this.Help_Text ?? "") &&
-                   structure.Event.Equals(this.Event);
+                   Equals(structure.Event, this.Event);
         }
         /// <summary>
         /// GetHashCode for DiagnosticBufferEvent
@@ -75,7 +75,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Models.ApiDiagnosticBuffer
         /// <returns>hashcode for the DiagnosticBufferEvent</returns>
         public override int GetHashCode()
         {
-            return (Timestamp, Status, Long_Text ?? "", Short_Text ?? "", Help_Text ?? "", Event.GetHashCode()).GetHashCode();
+            return (Timestamp, Status, Long_Text ?? "", Short_Text ?? "", Help_Text ?? "", Event?.GetHashCode() ?? 0).GetHashCode();
         }
         /// <summary>
         /// ToString for ApiDiagnosticBuffer_Entry

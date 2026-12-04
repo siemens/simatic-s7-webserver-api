@@ -70,26 +70,20 @@ namespace Webserver.API.UnitTests
             _mockHttp.When(HttpMethod.Post, $"https://{Ip}/api/jsonrpc")
                 .WithPartialContent("\"count\":1").Respond("application/json", BuildResponse(1, 4, maximumCount: 4));
             _mockHttp.When(HttpMethod.Post, $"https://{Ip}/api/jsonrpc")
-                .WithPartialContent("\"count\":3").Respond("application/json", recent.ToString());
-            var httpResponseResult = new HttpResponseMessage(System.Net.HttpStatusCode.OK)
-            {
-                Content = new StringContent((++fullReads == 1 ? partial : latest).ToString())
-            };
-            try
-            {
-                _mockHttp.When(HttpMethod.Post, $"https://{Ip}/api/jsonrpc")
-                .WithPartialContent("\"count\":4").Respond(() => Task.FromResult(httpResponseResult));
+                .WithPartialContent("\"count\":3").Respond("application/json", recent.ToString(Formatting.None, Array.Empty<JsonConverter>()));
+            // A fresh response per call: the request handler disposes each response after reading it.
+            _mockHttp.When(HttpMethod.Post, $"https://{Ip}/api/jsonrpc")
+                .WithPartialContent("\"count\":4").Respond(() => Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+                {
+                    Content = new StringContent((++fullReads == 1 ? partial : latest).ToString(Formatting.None, Array.Empty<JsonConverter>()),
+                        System.Text.Encoding.UTF8, "application/json")
+                }));
 
-                var result = await _retriever.RetrieveAllAsync(new CultureInfo("en-US"));
+            var result = await _retriever.RetrieveAllAsync(new CultureInfo("en-US"));
 
-                Assert.That(result.Entries.Select(entry => entry.Short_Text),
-                    Is.EqualTo(new[] { "entry-0", "entry-1", "entry-2", "entry-3" }));
-                Assert.That(fullReads, Is.EqualTo(2));
-            }
-            finally
-            {
-                httpResponseResult.Dispose();
-            }
+            Assert.That(result.Entries.Select(entry => entry.Short_Text),
+                Is.EqualTo(new[] { "entry-0", "entry-1", "entry-2", "entry-3" }));
+            Assert.That(fullReads, Is.EqualTo(2));
         }
 
         [Test]

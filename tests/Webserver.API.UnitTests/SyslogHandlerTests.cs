@@ -598,7 +598,7 @@ namespace Webserver.API.UnitTests
                 {
                     SynchronizationContext.SetSynchronizationContext(context);
                     try { count = s.Handler.RetrieveAll().Entries.Count; }
-                    catch (Exception ex) { actual = ex; }
+                    catch (HttpRequestException ex) { actual = ex; }
                     finally { finished.Set(); }
                 }) { IsBackground = true };
                 thread.Start();

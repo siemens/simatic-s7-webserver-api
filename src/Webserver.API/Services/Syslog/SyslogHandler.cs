@@ -86,8 +86,9 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Syslog
             ApiPlcSyslog result = null;
             uint? first = null;
             uint latestTotal = 0;
+            bool completed = false;
 
-            while (true)
+            while(!completed)
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
@@ -137,28 +138,32 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Syslog
                 {
                     if (!first.HasValue && maximumRetainedCount == 0)
                     {
-                        return await RefreshAsync(result, latestTotal, redundancyId, cancellationToken).ConfigureAwait(false);
+                        completed = true;
                     }
-                    if (entries.Count == 1 && requestedCount > 1)
+                    else if (entries.Count == 1 && requestedCount > 1)
                     {
                         _logger?.LogDebug(
                             "Syslog.Browse reached the oldest retained entry at ID {First}.", first);
-                        return await RefreshAsync(result, latestTotal, redundancyId, cancellationToken).ConfigureAwait(false);
+                        completed = true;
                     }
-                    throw new InvalidOperationException("Syslog.Browse made no progress; completion of the retained buffer could not be established.");
+                    else
+                    {
+                        throw new InvalidOperationException("Syslog.Browse made no progress; completion of the retained buffer could not be established.");
+                    }
                 }
-
-                result.Entries.AddRange(entries.Skip(skip));
-                // Re-read the last known entry, not an ID older than the retained buffer.
-                // Only page-sized values are converted; cumulative counters remain uint.
-                first = pageFirst - (uint)(entries.Count - 1);
-                // Reaching the upper bound proves no retained entries can remain;
-                // stopping below it does not prove the oldest boundary was reached.
-                if (first == 1 || (ulong)result.Entries.Count == maximumRetainedCount)
+                else
                 {
-                    return await RefreshAsync(result, latestTotal, redundancyId, cancellationToken).ConfigureAwait(false);
+                    result.Entries.AddRange(entries.Skip(skip));
+                    // Re-read the last known entry, not an ID older than the retained buffer.
+                    // Only page-sized values are converted; cumulative counters remain uint.
+                    first = pageFirst - (uint)(entries.Count - 1);
+                    // Reaching the upper bound proves no retained entries can remain;
+                    // stopping below it does not prove the oldest boundary was reached.
+                    completed = first == 1 || (ulong)result.Entries.Count == maximumRetainedCount;
                 }
             }
+
+            return await RefreshAsync(result, latestTotal, redundancyId, cancellationToken).ConfigureAwait(false);
         }
 
         private async Task<ApiPlcSyslog> RefreshAsync(ApiPlcSyslog original, uint latestTotal,
@@ -180,6 +185,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Syslog
             var skip = 0;
             while (true)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 if (current.Count_Total < latestTotal || current.Count_Lost != original.Count_Lost ||
                     pageFirst < original.Count_Total)
                 {

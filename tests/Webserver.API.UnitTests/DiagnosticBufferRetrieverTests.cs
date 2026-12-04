@@ -71,17 +71,25 @@ namespace Webserver.API.UnitTests
                 .WithPartialContent("\"count\":1").Respond("application/json", BuildResponse(1, 4, maximumCount: 4));
             _mockHttp.When(HttpMethod.Post, $"https://{Ip}/api/jsonrpc")
                 .WithPartialContent("\"count\":3").Respond("application/json", recent.ToString());
-            _mockHttp.When(HttpMethod.Post, $"https://{Ip}/api/jsonrpc")
-                .WithPartialContent("\"count\":4").Respond(() => Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
-                {
-                    Content = new StringContent((++fullReads == 1 ? partial : latest).ToString())
-                }));
+            var httpResponseResult = new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent((++fullReads == 1 ? partial : latest).ToString())
+            };
+            try
+            {
+                _mockHttp.When(HttpMethod.Post, $"https://{Ip}/api/jsonrpc")
+                .WithPartialContent("\"count\":4").Respond(() => Task.FromResult(httpResponseResult));
 
-            var result = await _retriever.RetrieveAllAsync(new CultureInfo("en-US"));
+                var result = await _retriever.RetrieveAllAsync(new CultureInfo("en-US"));
 
-            Assert.That(result.Entries.Select(entry => entry.Short_Text),
-                Is.EqualTo(new[] { "entry-0", "entry-1", "entry-2", "entry-3" }));
-            Assert.That(fullReads, Is.EqualTo(2));
+                Assert.That(result.Entries.Select(entry => entry.Short_Text),
+                    Is.EqualTo(new[] { "entry-0", "entry-1", "entry-2", "entry-3" }));
+                Assert.That(fullReads, Is.EqualTo(2));
+            }
+            finally
+            {
+                httpResponseResult.Dispose();
+            }
         }
 
         [Test]

@@ -5,6 +5,8 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using Siemens.Simatic.S7.Webserver.API.Enums;
+using Siemens.Simatic.S7.Webserver.API.Exceptions;
+using Siemens.Simatic.S7.Webserver.API.Models;
 using Siemens.Simatic.S7.Webserver.API.Services;
 using Siemens.Simatic.S7.Webserver.API.Services.RequestHandling;
 using Siemens.Simatic.S7.Webserver.API.Services.Syslog;
@@ -24,6 +26,220 @@ namespace Webserver.API.UnitTests
         [Test]
         public void NullRequestHandler_IsRejected()
             => Assert.Throws<ArgumentNullException>(() => new SyslogHandler(null));
+
+#if NET6_0_OR_GREATER
+        [Test]
+        [Explicit("Requires access to the PLC at 192.168.2.3.")]
+        [NonParallelizable]
+        public async Task RetrieveAllAsync_RealPlc_LogsAllSyslogEntries()
+        {
+            const string plcAddress = "192.168.2.3";
+            var previousCertificateCallback = ServerCertificateCallback.CertificateCallback;
+            ServerCertificateCallback.CertificateCallback = (request, certificate, chain, errors) => true;
+
+            try
+            {
+                var serviceFactory = new ApiStandardServiceFactory();
+                var connection = new HttpClientConnectionConfiguration(
+                    plcAddress, "Anonymous", "", TimeSpan.FromMinutes(3), false, false, false);
+                using (var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(3)))
+                using (var client = await serviceFactory.GetHttpClientAsync(
+                connection, ApiAuthenticationMode.Disabled, cancellation.Token))
+                {
+                    var requestHandler = new ApiHttpClientRequestHandler(
+                        client, ApiRequestFactory, ApiResponseChecker, ApiRequestSplitter);
+                    await requestHandler.InitAsync(cancellation.Token);
+
+                    var syslog = await new SyslogHandler(requestHandler)
+                        .RetrieveAllAsync(cancellationToken: cancellation.Token);
+
+                    TestContext.Out.WriteLine("Count_Total: {0}", syslog.Count_Total);
+                    TestContext.Out.WriteLine("Count_Lost: {0}", syslog.Count_Lost);
+                    TestContext.Out.WriteLine("Retrieved entries: {0}", syslog.Entries.Count);
+                    for (var index = 0; index < syslog.Entries.Count; index++)
+                    {
+                        TestContext.Out.WriteLine("Entry {0}: {1}", index + 1, syslog.Entries[index].Raw);
+                    }
+                }
+            }
+            finally
+            {
+                ServerCertificateCallback.CertificateCallback = previousCertificateCallback;
+            }
+        }
+
+        [Test]
+        [Explicit("Requires the simulated PLC at 192.168.2.3; automatically cycles STOP/RUN while polling.")]
+        [NonParallelizable]
+        public async Task RetrieveAllAsync_SimulatedPlc_CyclesStopRunWhileReading()
+        {
+            const string plcAddress = "192.168.2.3";
+            var previousCertificateCallback = ServerCertificateCallback.CertificateCallback;
+            ServerCertificateCallback.CertificateCallback = (request, certificate, chain, errors) => true;
+
+            try
+            {
+                var serviceFactory = new ApiStandardServiceFactory();
+                var connection = new HttpClientConnectionConfiguration(
+                    plcAddress, "Anonymous", "", TimeSpan.FromMinutes(3), false, false, false);
+                using (var connectionCancellation = new CancellationTokenSource(TimeSpan.FromMinutes(3)))
+                using (var client = await serviceFactory.GetHttpClientAsync(
+                    connection, ApiAuthenticationMode.Disabled, connectionCancellation.Token))
+                {
+                    var requestHandler = new ApiHttpClientRequestHandler(
+                        client, ApiRequestFactory, ApiResponseChecker, ApiRequestSplitter);
+                    await requestHandler.InitAsync(connectionCancellation.Token);
+
+                    var syslogHandler = new SyslogHandler(requestHandler);
+                    uint? previousCountTotal = null;
+                    uint? previousCountLost = null;
+                    var observedChange = false;
+                    var readNumber = 0;
+                    var completedCycles = 0;
+                    var baseline = await syslogHandler.RetrieveAllAsync(
+                        cancellationToken: connectionCancellation.Token);
+                    previousCountTotal = baseline.Count_Total;
+                    previousCountLost = baseline.Count_Lost;
+                    TestContext.Out.WriteLine(
+                        "Baseline: Count_Total={0}, Count_Lost={1}, entries={2}",
+                        baseline.Count_Total, baseline.Count_Lost, baseline.Entries.Count);
+                    for (var index = 0; index < baseline.Entries.Count; index++)
+                    {
+                        TestContext.Out.WriteLine(
+                            "Baseline entry {0}: {1}", index + 1, baseline.Entries[index].Raw);
+                    }
+
+                    TestContext.Out.WriteLine("Cycling PLC STOP/RUN while syslog is polled for 60 seconds.");
+                    using (var pollingCancellation = new CancellationTokenSource(TimeSpan.FromSeconds(60)))
+                    {
+                        var stopRunTask = Task.Run(() =>
+                            RunStopRunCyclesAsync(requestHandler, pollingCancellation.Token));
+                        try
+                        {
+                            while (!pollingCancellation.IsCancellationRequested)
+                            {
+                                var currentRead = ++readNumber;
+                                try
+                                {
+                                    var syslog = await syslogHandler.RetrieveAllAsync(
+                                        cancellationToken: pollingCancellation.Token);
+                                    var countersChanged = previousCountTotal.HasValue &&
+                                        (syslog.Count_Total != previousCountTotal.Value ||
+                                         syslog.Count_Lost != previousCountLost.Value);
+                                    observedChange |= countersChanged;
+
+                                    TestContext.Out.WriteLine(
+                                        "Read {0}: Count_Total={1}, Count_Lost={2}, entries={3}",
+                                        currentRead, syslog.Count_Total, syslog.Count_Lost, syslog.Entries.Count);
+                                    if (countersChanged)
+                                    {
+                                        for (var index = 0; index < syslog.Entries.Count; index++)
+                                        {
+                                            TestContext.Out.WriteLine(
+                                                "Entry {0}: {1}", index + 1, syslog.Entries[index].Raw);
+                                        }
+                                    }
+
+                                    previousCountTotal = syslog.Count_Total;
+                                    previousCountLost = syslog.Count_Lost;
+                                }
+                                catch (OperationCanceledException) when (pollingCancellation.IsCancellationRequested)
+                                {
+                                    break;
+                                }
+
+                                if (!pollingCancellation.IsCancellationRequested)
+                                {
+                                    await Task.Delay(TimeSpan.FromSeconds(1));
+                                }
+                            }
+                        }
+                        finally
+                        {
+                            pollingCancellation.Cancel();
+                            completedCycles = await stopRunTask;
+                        }
+                    }
+
+                    TestContext.Out.WriteLine(
+                        "Completed {0} STOP/RUN cycles and {1} reads. Syslog change observed: {2}",
+                        completedCycles, readNumber, observedChange);
+                    Assert.That(completedCycles, Is.GreaterThan(0),
+                        "No complete STOP/RUN cycle was observed.");
+                    Assert.That(observedChange, Is.True,
+                        "No syslog counter change was observed during STOP/RUN cycling.");
+                }
+            }
+            finally
+            {
+                ServerCertificateCallback.CertificateCallback = previousCertificateCallback;
+            }
+        }
+
+        private static async Task<int> RunStopRunCyclesAsync(
+            ApiHttpClientRequestHandler requestHandler, CancellationToken cancellationToken)
+        {
+            var completedCycles = 0;
+            try
+            {
+                while (!cancellationToken.IsCancellationRequested)
+                {
+                    await requestHandler.PlcRequestChangeOperatingModeAsync(
+                        ApiPlcOperatingMode.Stop, cancellationToken: cancellationToken);
+                    await WaitForOperatingModeAsync(
+                        requestHandler, ApiPlcOperatingMode.Stop, cancellationToken);
+                    await requestHandler.PlcRequestChangeOperatingModeAsync(
+                        ApiPlcOperatingMode.Run, cancellationToken: cancellationToken);
+                    await WaitForOperatingModeAsync(
+                        requestHandler, ApiPlcOperatingMode.Run, cancellationToken);
+                    completedCycles++;
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                TestContext.Out.WriteLine("PLC STOP/RUN cycle cancellation requested.");
+            }
+            finally
+            {
+                using (var recoveryCancellation = new CancellationTokenSource(TimeSpan.FromSeconds(30)))
+                {
+                    var mode = await requestHandler.PlcReadOperatingModeAsync(
+                        cancellationToken: recoveryCancellation.Token);
+                    if (mode.Result != ApiPlcOperatingMode.Run)
+                    {
+                        await requestHandler.PlcRequestChangeOperatingModeAsync(
+                            ApiPlcOperatingMode.Run, cancellationToken: recoveryCancellation.Token);
+                        await WaitForOperatingModeAsync(
+                            requestHandler, ApiPlcOperatingMode.Run, recoveryCancellation.Token);
+                    }
+                }
+            }
+
+            return completedCycles;
+        }
+
+        private static async Task WaitForOperatingModeAsync(
+            ApiHttpClientRequestHandler requestHandler,
+            ApiPlcOperatingMode expectedMode,
+            CancellationToken cancellationToken)
+        {
+            var timeout = DateTime.UtcNow.AddSeconds(30);
+            while (DateTime.UtcNow < timeout)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var mode = await requestHandler.PlcReadOperatingModeAsync(
+                    cancellationToken: cancellationToken);
+                if (mode.Result == expectedMode)
+                {
+                    return;
+                }
+
+                await Task.Delay(TimeSpan.FromMilliseconds(100), cancellationToken);
+            }
+
+            throw new TimeoutException($"PLC did not enter {expectedMode} mode within 30 seconds.");
+        }
+#endif
 
         [TestCase(0)]
         [TestCase(1)]
@@ -47,37 +263,58 @@ namespace Webserver.API.UnitTests
             }
         }
 
-        [TestCase(20)]
-        [TestCase(1)]
-        public void RetrieveAllAsync_AnchorOnlyBeforeOldestBoundary_FailsWithoutPartialSuccess(int pageLimit)
+        [Test]
+        public async Task RetrieveAllAsync_AnchorOnlyContinuation_ReturnsEntriesWithoutDuplicatingAnchor()
         {
             int calls = 0;
-            var ring = Ring(100, 53, 0, pageLimit);
+            var ring = Ring(100, 20, 0);
             using (var s = new Session(this, async (p, ct) =>
             {
                 Assert.That(++calls, Is.LessThanOrEqualTo(2), "A no-progress response must not be retried.");
                 var r = await ring(p, ct);
-                if (calls == 2)
-                    r["result"]["entries"] = new JArray(r["result"]["entries"][0].DeepClone());
                 return r;
             }))
             {
-                var ex = Assert.ThrowsAsync<InvalidOperationException>(() => s.Handler.RetrieveAllAsync());
-                Assert.That(ex.Message, Does.Contain("no progress"));
+                var result = await s.Handler.RetrieveAllAsync();
+                Assert.That(result.Entries.Select(e => e.Raw), Is.EqualTo(
+                    Enumerable.Range(81, 20).Reverse().Select(id => "entry-" + id)));
+                Assert.That(result.Count_Total, Is.EqualTo(100));
+                Assert.That(result.Count_Lost, Is.Zero);
                 Assert.That(calls, Is.EqualTo(2));
-                Assert.That((uint)s.Requests[1]["first"], Is.EqualTo(101u - (uint)pageLimit));
+                Assert.That((uint)s.Requests[1]["first"], Is.EqualTo(81));
+            }
+        }
+
+        [Test]
+        public async Task RetrieveAllAsync_AnchorOnlyContinuationAfterAppend_RefreshesNewerEntries()
+        {
+            var initial = Ring(40, 20, 0);
+            var updated = Ring(42, 22, 0);
+            var calls = 0;
+            using (var s = new Session(this, (p, ct) =>
+                (++calls == 1 ? initial : updated)(p, ct)))
+            {
+                var result = await s.Handler.RetrieveAllAsync();
+                Assert.That(result.Entries.Select(e => e.Raw), Is.EqualTo(
+                    Enumerable.Range(21, 22).Reverse().Select(id => "entry-" + id)));
+                Assert.That(result.Count_Total, Is.EqualTo(42));
+                Assert.That(result.Count_Lost, Is.Zero);
+                Assert.That(s.Requests.Count(p => p["first"] == null), Is.EqualTo(2));
             }
         }
 
         [TestCase(0u)]
         [TestCase(10u)]
-        public void RetrieveAllAsync_WrappedBuffer_UnprovenBoundaryFailsClosed(uint lost)
+        public async Task RetrieveAllAsync_WrappedBuffer_ReturnsAllRetainedEntries(uint lost)
         {
             // Oldest 20 events were overwritten; some/all were already saved to a server.
             using (var s = new Session(this, Ring(123, 103, lost)))
             {
-                var ex = Assert.ThrowsAsync<InvalidOperationException>(() => s.Handler.RetrieveAllAsync());
-                Assert.That(ex.Message, Does.Contain("no progress"));
+                var result = await s.Handler.RetrieveAllAsync();
+                Assert.That(result.Entries.Select(e => e.Raw), Is.EqualTo(
+                    Enumerable.Range(21, 103).Reverse().Select(id => "entry-" + id)));
+                Assert.That(result.Count_Total, Is.EqualTo(123));
+                Assert.That(result.Count_Lost, Is.EqualTo(lost));
                 Assert.That(s.Requests.Select(p => (uint?)p["first"]),
                     Is.EqualTo(new uint?[] { null, 104, 85, 66, 47, 28, 21 }));
             }
@@ -115,12 +352,15 @@ namespace Webserver.API.UnitTests
         [TestCase(2147483648u, 0u)]
         [TestCase(uint.MaxValue, 0u)]
         [TestCase(uint.MaxValue, 2147483648u)]
-        public void RetrieveAllAsync_LargeCumulativeCounters_DoNotOverflowAtUnprovenBoundary(uint total, uint lost)
+        public async Task RetrieveAllAsync_LargeCumulativeCounters_ReturnsAllRetainedEntriesWithoutOverflow(uint total, uint lost)
         {
             using (var s = new Session(this, Ring(total, 53, lost)))
             {
-                var ex = Assert.ThrowsAsync<InvalidOperationException>(() => s.Handler.RetrieveAllAsync());
-                Assert.That(ex.Message, Does.Contain("no progress"));
+                var result = await s.Handler.RetrieveAllAsync();
+                Assert.That(result.Entries.Select(e => e.Raw), Is.EqualTo(
+                    Enumerable.Range(0, 53).Select(index => "entry-" + (total - (uint)index))));
+                Assert.That(result.Count_Total, Is.EqualTo(total));
+                Assert.That(result.Count_Lost, Is.EqualTo(lost));
                 Assert.That(s.Requests.Select(p => (uint?)p["first"]),
                     Is.EqualTo(new uint?[] { null, total - 19, total - 38, total - 52 }));
             }
@@ -210,25 +450,212 @@ namespace Webserver.API.UnitTests
             }
         }
 
-        [TestCase(101u, 0u)] // append only
-        [TestCase(105u, 5u)] // overwrite unforwarded
-        [TestCase(105u, 0u)] // overwrite forwarded: lost unchanged
-        [TestCase(100u, 5u)]
-        [TestCase(1u, 0u)] // reset or counter wrap
-        public void RetrieveAllAsync_ChangedCounters_FailWithoutPartialSuccess(uint total, uint lost)
+        [TestCase(2, 20, false)]
+        [TestCase(25, 20, false)]
+        [TestCase(25, 7, true)]
+        public async Task RetrieveAllAsync_AppendsDuringTraversal_MergesIdAlignedPrefix(
+            int appended, int pageLimit, bool identicalRaw)
+        {
+            int calls = 0;
+            var initial = Ring(40, 40, 0, pageLimit, raw: identicalRaw ? id => "same event" : (Func<uint, string>)null);
+            var updated = Ring((uint)(40 + appended), 40 + appended, 0, pageLimit,
+                raw: identicalRaw ? id => "same event" : (Func<uint, string>)null);
+            using (var s = new Session(this, async (p, ct) =>
+                await (++calls == 1 ? initial : updated)(p, ct)))
+            {
+                var result = await s.Handler.RetrieveAllAsync();
+                Assert.That(result.Count_Total, Is.EqualTo(40 + appended));
+                Assert.That(result.Count_Lost, Is.Zero);
+                Assert.That(result.Entries.Select(e => e.Raw), Is.EqualTo(
+                    Enumerable.Range(1, 40 + appended).Reverse()
+                        .Select(id => identicalRaw ? "same event" : "entry-" + id)));
+                Assert.That(s.Requests.Count(p => p["first"] == null), Is.EqualTo(2),
+                    "Appends should refresh the prefix, not restart the older traversal.");
+            }
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public async Task RetrieveAllAsync_RolloverOrReset_RestartsOnce(bool reset)
+        {
+            int calls = 0;
+            var initial = Ring(40, 40, 0);
+            var updated = reset ? Ring(30, 30, 0) : Ring(42, 40, 2);
+            using (var s = new Session(this, async (p, ct) =>
+            {
+                if (++calls == 1)
+                    return await initial(p, ct);
+                return await updated(p, ct);
+            }))
+            {
+                var result = await s.Handler.RetrieveAllAsync();
+                Assert.That(result.Count_Total, Is.EqualTo(reset ? 30 : 42));
+                Assert.That(result.Count_Lost, Is.EqualTo(reset ? 0 : 2));
+                Assert.That(result.Entries.Select(e => e.Raw), Is.EqualTo(reset
+                    ? Enumerable.Range(1, 30).Reverse().Select(id => "entry-" + id)
+                    : Enumerable.Range(3, 40).Reverse().Select(id => "entry-" + id)));
+                Assert.That(s.Requests.Count(p => p["first"] == null), Is.EqualTo(2));
+            }
+        }
+
+        [Test]
+        public async Task RetrieveAllAsync_ForwardedRolloverDuringRefresh_RestartsAndReturnsRetainedBuffer()
+        {
+            var initial = Ring(40, 40, 0);
+            var appended = Ring(41, 41, 0);
+            var rolledOver = Ring(42, 40, 0);
+            var headReads = 0;
+            using (var s = new Session(this, (p, ct) =>
+            {
+                if (p["first"] == null)
+                {
+                    headReads++;
+                    return (headReads == 1 ? initial : rolledOver)(p, ct);
+                }
+                if (headReads == 1)
+                    return appended(p, ct);
+                if ((uint)p["first"] < 3)
+                    throw new ApiInvalidParametersException("Requested ID has been overwritten.");
+                return rolledOver(p, ct);
+            }))
+            {
+                var result = await s.Handler.RetrieveAllAsync();
+                Assert.That(result.Count_Total, Is.EqualTo(42));
+                Assert.That(result.Count_Lost, Is.Zero);
+                Assert.That(result.Entries.Select(e => e.Raw), Is.EqualTo(
+                    Enumerable.Range(3, 40).Reverse().Select(id => "entry-" + id)));
+                Assert.That(headReads, Is.EqualTo(3),
+                    "After the failed prefix refresh, exactly one complete restart should occur.");
+            }
+        }
+
+        [Test]
+        public async Task RetrieveAllAsync_AppendsDuringPrefixRefresh_ReturnsBoundedRefreshSnapshot()
+        {
+            var initial = Ring(40, 40, 0);
+            var appended = Ring(65, 65, 0);
+            var refresh = Ring(70, 70, 0);
+            var furtherAppends = Ring(75, 75, 0);
+            var headReads = 0;
+            using (var s = new Session(this, (p, ct) =>
+            {
+                if (p["first"] == null)
+                {
+                    headReads++;
+                    return (headReads == 1 ? initial : refresh)(p, ct);
+                }
+                return (headReads == 1 ? appended : furtherAppends)(p, ct);
+            }))
+            {
+                var result = await s.Handler.RetrieveAllAsync();
+                Assert.That(result.Count_Total, Is.EqualTo(70));
+                Assert.That(result.Entries.Select(e => e.Raw), Is.EqualTo(
+                    Enumerable.Range(1, 70).Reverse().Select(id => "entry-" + id)));
+                Assert.That(headReads, Is.EqualTo(2), "A refresh must not chase new events indefinitely.");
+            }
+        }
+
+        [Test]
+        public async Task RetrieveAllAsync_AppendNearMaximumCounter_MergesWithoutOverflow()
+        {
+            uint initialTotal = uint.MaxValue - 2;
+            uint lost = initialTotal - 40;
+            var initial = Ring(initialTotal, 40, lost);
+            var appended = Ring(uint.MaxValue, 42, lost);
+            var calls = 0;
+            using (var s = new Session(this, (p, ct) =>
+                (++calls == 1 ? initial : appended)(p, ct)))
+            {
+                var result = await s.Handler.RetrieveAllAsync();
+                Assert.That(result.Count_Total, Is.EqualTo(uint.MaxValue));
+                Assert.That(result.Count_Lost, Is.EqualTo(lost));
+                Assert.That(result.Entries.Select(e => e.Raw), Is.EqualTo(
+                    Enumerable.Range(0, 42).Select(index => "entry-" + (uint.MaxValue - (uint)index))));
+            }
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public async Task RetrieveAllAsync_PrefixOverlapMismatch_RestartsOrThrowsAfterOneRestart(bool repeatedMismatch)
+        {
+            var initial = Ring(40, 40, 0);
+            var appended = Ring(41, 41, 0);
+            var furtherAppends = Ring(42, 42, 0);
+            var headReads = 0;
+            var initialTop = 40u;
+            using (var s = new Session(this, async (p, ct) =>
+            {
+                if (p["first"] == null)
+                {
+                    headReads++;
+                    if (headReads == 1)
+                        return await initial(p, ct);
+                    var response = await (headReads == 4 ? furtherAppends : appended)(p, ct);
+                    if (headReads == 2 || (repeatedMismatch && headReads == 4))
+                    {
+                        response["result"]["entries"][(int)((uint)response["result"]["count_total"] - initialTop)]["raw"] = "wrong overlap";
+                    }
+                    else if (headReads == 3)
+                    {
+                        initialTop = 41;
+                    }
+                    return response;
+                }
+                return await (repeatedMismatch && headReads == 3 ? furtherAppends : appended)(p, ct);
+            }))
+            {
+                if (repeatedMismatch)
+                {
+                    var ex = Assert.ThrowsAsync<InvalidOperationException>(() => s.Handler.RetrieveAllAsync());
+                    Assert.That(ex.Message, Does.Contain("bounded recovery"));
+                }
+                else
+                {
+                    var result = await s.Handler.RetrieveAllAsync();
+                    Assert.That(result.Entries.Select(e => e.Raw), Is.EqualTo(
+                        Enumerable.Range(1, 41).Reverse().Select(id => "entry-" + id)));
+                }
+                Assert.That(headReads, Is.EqualTo(repeatedMismatch ? 4 : 3));
+            }
+        }
+
+        [Test]
+        public void RetrieveAllAsync_ChangesPreventBothAttempts_ThrowsWithoutPartialResult()
+        {
+            int calls = 0;
+            using (var s = new Session(this, (p, ct) =>
+            {
+                Assert.That(++calls, Is.LessThanOrEqualTo(4), "Recovery must be bounded.");
+                return Ring((uint)(40 + calls), 40, (uint)calls)(p, ct);
+            }))
+            {
+                var ex = Assert.ThrowsAsync<InvalidOperationException>(() => s.Handler.RetrieveAllAsync());
+                Assert.That(ex.Message, Does.Contain("bounded recovery"));
+                Assert.That(calls, Is.EqualTo(4));
+            }
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public async Task RetrieveAllAsync_MissingOrWrongAnchorOnce_RestartsAndReturnsCompleteBuffer(bool empty)
         {
             int calls = 0;
             var ring = Ring(100, 100, 0);
             using (var s = new Session(this, async (p, ct) =>
             {
-                var r = await ring(p, ct);
-                if (++calls == 2) { r["result"]["count_total"] = total; r["result"]["count_lost"] = lost; }
-                return r;
+                var response = await ring(p, ct);
+                if (++calls == 2)
+                    response["result"]["entries"] = empty ? new JArray() :
+                        new JArray(new JObject { ["raw"] = "wrong entry" });
+                return response;
             }))
             {
-                var ex = Assert.ThrowsAsync<InvalidOperationException>(() => s.Handler.RetrieveAllAsync());
-                Assert.That(ex.Message, Does.Contain("changed"));
-                Assert.That(calls, Is.EqualTo(2));
+                var result = await s.Handler.RetrieveAllAsync();
+                Assert.That(result.Entries.Select(e => e.Raw), Is.EqualTo(
+                    Enumerable.Range(1, 100).Reverse().Select(id => "entry-" + id)));
+                Assert.That(result.Count_Total, Is.EqualTo(100));
+                Assert.That(result.Count_Lost, Is.Zero);
+                Assert.That(s.Requests.Count(p => p["first"] == null), Is.EqualTo(2));
             }
         }
 
@@ -241,14 +668,20 @@ namespace Webserver.API.UnitTests
             using (var s = new Session(this, async (p, ct) =>
             {
                 var r = await ring(p, ct);
-                if (++calls == 2) r["result"]["entries"] = empty ? new JArray() :
+                Assert.That(++calls, Is.LessThanOrEqualTo(4), "An anchor failure must not cause unlimited retries.");
+                if (calls == 2 || calls == 4) r["result"]["entries"] = empty ? new JArray() :
                     new JArray(new JObject { ["raw"] = "wrong entry" });
                 return r;
             }))
             {
                 var ex = Assert.ThrowsAsync<InvalidOperationException>(() => s.Handler.RetrieveAllAsync());
                 Assert.That(ex.Message, Does.Contain("continuation entry"));
-                Assert.That(calls, Is.EqualTo(2));
+                Assert.That(ex.Message, Does.Contain("bounded recovery"));
+                Assert.That(ex.Message, Does.Contain("ID 81"));
+                Assert.That(ex.Message, Does.Contain("current counters: total=100, lost=0"));
+                Assert.That(ex.Message, Does.Contain("Expected anchor: entry-81"));
+                Assert.That(ex.Message, Does.Contain(empty ? "<empty page>" : "wrong entry"));
+                Assert.That(calls, Is.EqualTo(4));
             }
         }
 
@@ -454,7 +887,7 @@ namespace Webserver.API.UnitTests
                     var response = await browse(p, ct);
                     response["id"] = json["id"];
                     return new HttpResponseMessage(HttpStatusCode.OK)
-                    { Content = new StringContent(response.ToString(Formatting.None)) };
+                    { Content = new StringContent(response.ToString(Formatting.None, Array.Empty<JsonConverter>())) };
                 })) { BaseAddress = new Uri("https://syslog.invalid") };
                 RequestHandler = new ApiHttpClientRequestHandler(client, owner.ApiRequestFactory,
                     owner.ApiResponseChecker, owner.ApiRequestSplitter);

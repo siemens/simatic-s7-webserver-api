@@ -574,7 +574,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services
         /// <returns>a <see cref="DiagnosticBufferRetriever"/></returns>
         public DiagnosticBufferRetriever GetDiagnosticBufferRetriever(IApiRequestHandler requestHandler)
         {
-            return new DiagnosticBufferRetriever(requestHandler);
+            return new DiagnosticBufferRetriever(requestHandler, _logger);
         }
     }
 }

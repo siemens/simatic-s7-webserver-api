@@ -1,6 +1,7 @@
 ﻿// Copyright (c) 2026, Siemens AG
 //
 // SPDX-License-Identifier: MIT
+using Microsoft.Extensions.Logging;
 using Siemens.Simatic.S7.Webserver.API.Models.ApiDiagnosticBuffer;
 using Siemens.Simatic.S7.Webserver.API.Services.RequestHandling;
 using System;
@@ -16,51 +17,80 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.DiagnosticBuffer
     /// </summary>
     public class DiagnosticBufferRetriever
     {
-        private const uint InitialCount = 50;
+        private int? ToBeRequested = null;
         private readonly IApiRequestHandler _apiRequestHandler;
+        private readonly ILogger _logger;
 
         /// <summary>
-        /// Creates a diagnostic buffer retriever using the provided request handler.
+        /// Creates a diagnostic buffer retriever using the provided request handler and logger.
         /// </summary>
         /// <param name="apiRequestHandler">API request handler used for DiagnosticBuffer.Browse requests.</param>
-        public DiagnosticBufferRetriever(IApiRequestHandler apiRequestHandler)
+        /// <param name="logger">Logger used to report incomplete fallback responses.</param>
+        public DiagnosticBufferRetriever(IApiRequestHandler apiRequestHandler, ILogger logger = null)
         {
             _apiRequestHandler = apiRequestHandler;
+            _logger = logger;
         }
 
         /// <summary>
         /// Retrieves all currently available diagnostic buffer entries.
         /// </summary>
         /// <remarks>
-        /// The first request asks for 50 entries and obtains the total available count, <c>count_current</c>.
-        /// If more entries are available, a second request asks for <c>count_current</c> entries.
-        /// For example, a buffer containing 3200 entries is requested with counts of 50 and then 3200.
-        /// The requested count follows the CPU's metadata and may exceed 1000 entries.
-        /// The reported <c>count_max</c> describes that CPU's buffer capacity.
-        /// All entries are returned from the complete final response, since the API exposes no offset or snapshot cursor.
-        /// A detected change between requests causes an <see cref="InvalidOperationException"/>.
+        /// The first request asks for one entry and caches the reported <c>count_max</c>.
+        /// If exactly one entry is available, that response is returned; otherwise, a request
+        /// for the cached maximum is made. Later calls request the cached maximum directly.
+        /// If a full-size response is incomplete, a small follow-up request attempts to merge
+        /// newly arrived entries by matching the timestamp of the first original entry.
+        /// If the overlap cannot be matched, one full-size fallback request is returned.
+        /// An incomplete fallback is returned with its reported count and logged as a warning
+        /// when a logger is provided.
         /// </remarks>
         /// <param name="language">Language in which diagnostic texts shall be returned.</param>
         /// <param name="filters">Optional attributes filter for diagnostic buffer entries.</param>
         /// <param name="cancellationToken">Cancellation token for the operation.</param>
-        /// <returns>The complete diagnostic buffer from the last response.</returns>
+        /// <returns>The diagnostic buffer; compare the entry count with <c>count_current</c> to detect a short fallback response.</returns>
         public async Task<ApiDiagnosticBuffer> RetrieveAllAsync(CultureInfo language,
                                                                  ApiDiagnosticBuffer_RequestFilters filters = null,
                                                                  CancellationToken cancellationToken = default)
         {
-            var initial = await BrowseAsync(language, InitialCount, filters, cancellationToken);
-            if (initial.Entries.Count == initial.Count_Current)
+            ApiDiagnosticBuffer initial = null;
+            if (!ToBeRequested.HasValue)
             {
-                return initial;
+                initial = await BrowseAsync(language, 1, filters, cancellationToken);
+                ToBeRequested = initial.Count_Max;
+                if (initial.Count_Current == 1 && initial.Entries.Count == 1)
+                {
+                    return initial;
+                }
             }
 
-            var complete = await BrowseAsync(language, (uint)initial.Count_Current, filters, cancellationToken);
-            if (complete.Count_Current != initial.Count_Current || complete.Last_Modified != initial.Last_Modified)
+            var complete = await BrowseAsync(language, (uint)ToBeRequested.Value, filters, cancellationToken);
+            if (complete.Entries.Count == complete.Count_Current)
             {
-                throw new InvalidOperationException("The diagnostic buffer changed while it was being retrieved.");
+                return complete;
             }
 
-            return complete;
+            var missingCount = complete.Count_Current - complete.Entries.Count;
+            if (complete.Entries.Count > 0 && complete.Entries[0].Timestamp != default)
+            {
+                var recent = await BrowseAsync(language, (uint)missingCount + 1, filters, cancellationToken);
+                if (recent.Entries.Count == missingCount + 1 &&
+                    recent.Entries[missingCount].Timestamp == complete.Entries[0].Timestamp &&
+                    recent.Count_Current == complete.Entries.Count + missingCount)
+                {
+                    recent.Entries.RemoveAt(missingCount);
+                    recent.Entries.AddRange(complete.Entries);
+                    return recent;
+                }
+            }
+
+            var fallback = await BrowseAsync(language, (uint)ToBeRequested.Value, filters, cancellationToken);
+            if (fallback.Entries.Count != fallback.Count_Current)
+            {
+                _logger?.LogWarning("DiagnosticBuffer.Browse fallback returned {ReturnedCount} entries out of {CurrentCount}.",
+                    fallback.Entries.Count, fallback.Count_Current);
+            }
+            return fallback;
         }
 
         private async Task<ApiDiagnosticBuffer> BrowseAsync(CultureInfo language, uint count,
@@ -74,9 +104,10 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.DiagnosticBuffer
             }
 
             result.Entries = result.Entries ?? new List<ApiDiagnosticBuffer_Entry>();
-            if (result.Entries.Count != Math.Min((long)count, result.Count_Current))
+            if (result.Entries.Count > Math.Min((long)count, result.Count_Current))
             {
-                throw new InvalidOperationException("DiagnosticBuffer.Browse returned an unexpected number of entries.");
+                throw new InvalidOperationException("DiagnosticBuffer.Browse returned an unexpected number of entries:" +
+                    $"{result.Entries.Count} vs: {result.Count_Current}");
             }
 
             return result;
@@ -86,13 +117,14 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.DiagnosticBuffer
         /// Retrieves all currently available diagnostic buffer entries.
         /// </summary>
         /// <remarks>
-        /// The first request asks for 50 entries. If more entries are available, a second request asks
-        /// for the full <c>count_current</c> reported by the first response and returns that complete response.
-        /// The requested count follows the CPU's metadata, including buffers larger than 1000 entries.
+        /// The first request asks for one entry and caches the reported <c>count_max</c>.
+        /// If exactly one entry is available, that response is returned; otherwise, a request
+        /// for the cached maximum is made. Later calls request the cached maximum directly.
+        /// Incomplete responses are handled as described by <see cref="RetrieveAllAsync"/>.
         /// </remarks>
         /// <param name="language">Language in which diagnostic texts shall be returned.</param>
         /// <param name="filters">Optional attributes filter for diagnostic buffer entries.</param>
-        /// <returns>The complete diagnostic buffer from the last response.</returns>
+        /// <returns>The diagnostic buffer; compare the entry count with <c>count_current</c> to detect a short fallback response.</returns>
         public ApiDiagnosticBuffer RetrieveAll(CultureInfo language, ApiDiagnosticBuffer_RequestFilters filters = null)
             => RetrieveAllAsync(language, filters).GetAwaiter().GetResult();
     }

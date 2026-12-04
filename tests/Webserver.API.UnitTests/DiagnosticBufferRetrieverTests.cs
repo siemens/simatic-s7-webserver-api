@@ -1,6 +1,7 @@
 // Copyright (c) 2026, Siemens AG
 //
 // SPDX-License-Identifier: MIT
+using Microsoft.Extensions.Logging;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
@@ -39,6 +40,101 @@ namespace Webserver.API.UnitTests
         [TearDown]
         public void TearDown() => _client.Dispose();
 
+        [TestCase(LastModified)]
+        [TestCase("2026-09-27T00:01:00Z")]
+        public async Task RetrieveAllAsync_CompleteResponseBelowCapacity_ReturnsEntries(string lastModified)
+        {
+            ExpectBrowse(1).Respond("application/json", BuildResponse(1, 2));
+            ExpectBrowse(3200).Respond("application/json", BuildResponse(2, 2, lastModified));
+            ExpectBrowse(3200).Respond("application/json", BuildResponse(2, 2, lastModified));
+
+            var first = await _retriever.RetrieveAllAsync(new CultureInfo("en-US"));
+            var second = await _retriever.RetrieveAllAsync(new CultureInfo("en-US"));
+
+            Assert.That(first.Entries.Select(entry => entry.Short_Text), Is.EqualTo(new[] { "entry-0", "entry-1" }));
+            Assert.That(second.Entries.Select(entry => entry.Short_Text), Is.EqualTo(new[] { "entry-0", "entry-1" }));
+            _mockHttp.VerifyNoOutstandingExpectation();
+        }
+
+        [Test]
+        public async Task RetrieveAllAsync_IncompleteMaximumResponse_MergesMatchingOverlap()
+        {
+            ExpectBrowse(1).Respond("application/json", BuildResponse(1, 4));
+            ExpectBrowse(3200).Respond("application/json", BuildResponse(2, 4, firstEntry: 3));
+            ExpectBrowse(3).Respond("application/json", BuildResponse(3, 4, firstEntry: 1));
+
+            var result = await _retriever.RetrieveAllAsync(new CultureInfo("en-US"));
+
+            Assert.That(result.Entries.Select(entry => entry.Short_Text), Is.EqualTo(new[] { "entry-1", "entry-2", "entry-3", "entry-4" }));
+            Assert.That(result.Count_Current, Is.EqualTo(4));
+            _mockHttp.VerifyNoOutstandingExpectation();
+        }
+
+        [TestCase(2, 4)]
+        [TestCase(4, 4)]
+        public async Task RetrieveAllAsync_OverlapMismatch_ReturnsFallbackAndWarnsIfIncomplete(int returnedCount, int currentCount)
+        {
+            var logger = new RecordingLogger();
+            var handler = new ApiHttpClientRequestHandler(_client, ApiRequestFactory, ApiResponseChecker, ApiRequestSplitter);
+            var retriever = new ApiStandardServiceFactory(logger).GetDiagnosticBufferRetriever(handler);
+            ExpectBrowse(1).Respond("application/json", BuildResponse(1, 4));
+            ExpectBrowse(3200).Respond("application/json", BuildResponse(2, 4, firstEntry: 3));
+            ExpectBrowse(3).Respond("application/json", BuildResponse(3, 4, firstEntry: 8));
+            ExpectBrowse(3200).Respond("application/json", BuildResponse(returnedCount, currentCount, firstEntry: 10));
+
+            var result = await retriever.RetrieveAllAsync(new CultureInfo("en-US"));
+
+            Assert.That(result.Entries.Select(entry => entry.Short_Text),
+                Is.EqualTo(Enumerable.Range(10, returnedCount).Select(index => $"entry-{index}")));
+            Assert.That(result.Count_Current, Is.EqualTo(currentCount));
+            Assert.That(logger.Warnings.Count, Is.EqualTo(returnedCount < currentCount ? 1 : 0));
+            if (returnedCount < currentCount)
+            {
+                Assert.That(logger.Warnings[0], Does.Contain("2").And.Contain("4"));
+            }
+            _mockHttp.VerifyNoOutstandingExpectation();
+        }
+
+        [Test]
+        public async Task RetrieveAllAsync_IncompleteResponseWithoutEntries_UsesFullFallback()
+        {
+            ExpectBrowse(1).Respond("application/json", BuildResponse(1, 2));
+            ExpectBrowse(3200).Respond("application/json", BuildResponse(0, 2));
+            ExpectBrowse(3200).Respond("application/json", BuildResponse(2, 2));
+
+            var result = await _retriever.RetrieveAllAsync(new CultureInfo("en-US"));
+
+            Assert.That(result.Entries.Count, Is.EqualTo(2));
+            _mockHttp.VerifyNoOutstandingExpectation();
+        }
+
+        [Test]
+        public async Task RetrieveAllAsync_CountChangesDuringOverlapRequest_UsesFullFallback()
+        {
+            ExpectBrowse(1).Respond("application/json", BuildResponse(1, 4));
+            ExpectBrowse(3200).Respond("application/json", BuildResponse(2, 4, firstEntry: 3));
+            ExpectBrowse(3).Respond("application/json", BuildResponse(3, 5, firstEntry: 1));
+            ExpectBrowse(3200).Respond("application/json", BuildResponse(5, 5));
+
+            var result = await _retriever.RetrieveAllAsync(new CultureInfo("en-US"));
+
+            Assert.That(result.Entries.Count, Is.EqualTo(5));
+            _mockHttp.VerifyNoOutstandingExpectation();
+        }
+
+        [Test]
+        public async Task RetrieveAllAsync_IncompleteResponseWithoutTimestamps_UsesFullFallback()
+        {
+            ExpectBrowse(1).Respond("application/json", BuildResponse(1, 4));
+            ExpectBrowse(3200).Respond("application/json", BuildResponse(2, 4, omitTimestamp: true));
+            ExpectBrowse(3200).Respond("application/json", BuildResponse(4, 4, omitTimestamp: true));
+
+            var result = await _retriever.RetrieveAllAsync(new CultureInfo("en-US"));
+
+            Assert.That(result.Entries.Count, Is.EqualTo(4));
+            _mockHttp.VerifyNoOutstandingExpectation();
+        }
+
         [TestCase(0)]
         [TestCase(50)]
         [TestCase(75)]
@@ -50,10 +146,10 @@ namespace Webserver.API.UnitTests
         public void RetrieveAll_ReturnsEveryEntryInResponseOrder(int totalCount)
         {
             var maximumCount = Math.Max(3200, totalCount);
-            ExpectBrowse(50).Respond("application/json", BuildResponse(Math.Min(50, totalCount), totalCount, maximumCount: maximumCount));
-            if (totalCount > 50)
+            ExpectBrowse(1).Respond("application/json", BuildResponse(Math.Min(1, totalCount), totalCount, maximumCount: maximumCount));
+            if (totalCount != 1)
             {
-                ExpectBrowse(totalCount).Respond("application/json", BuildResponse(totalCount, totalCount, maximumCount: maximumCount));
+                ExpectBrowse(maximumCount).Respond("application/json", BuildResponse(totalCount, totalCount, maximumCount: maximumCount));
             }
 
             var result = _retriever.RetrieveAll(new CultureInfo("en-US"));
@@ -68,7 +164,7 @@ namespace Webserver.API.UnitTests
         public void RetrieveAll_PropagatesRequestFailureWithoutWrappingIt()
         {
             var failure = new HttpRequestException("diagnostic buffer request failed");
-            ExpectBrowse(50).Throw(failure);
+            ExpectBrowse(1).Throw(failure);
 
             var exception = Assert.Throws<HttpRequestException>(() =>
                 _retriever.RetrieveAll(new CultureInfo("en-US")));
@@ -83,7 +179,7 @@ namespace Webserver.API.UnitTests
             IApiServiceFactory factory = new ApiStandardServiceFactory();
             var handler = new ApiHttpClientRequestHandler(_client, ApiRequestFactory, ApiResponseChecker, ApiRequestSplitter);
             var retriever = factory.GetDiagnosticBufferRetriever(handler);
-            ExpectBrowse(50).Respond("application/json", BuildResponse(1, 1));
+            ExpectBrowse(1).Respond("application/json", BuildResponse(1, 1));
 
             var result = retriever.RetrieveAll(new CultureInfo("en-US"));
 
@@ -106,10 +202,10 @@ namespace Webserver.API.UnitTests
         public async Task RetrieveAllAsync_ReturnsEveryEntryInResponseOrder(int totalCount)
         {
             var maximumCount = Math.Max(3200, totalCount);
-            ExpectBrowse(50).Respond("application/json", BuildResponse(Math.Min(50, totalCount), totalCount, maximumCount: maximumCount));
-            if (totalCount > 50)
+            ExpectBrowse(1).Respond("application/json", BuildResponse(Math.Min(1, totalCount), totalCount, maximumCount: maximumCount));
+            if (totalCount != 1)
             {
-                ExpectBrowse(totalCount).Respond("application/json", BuildResponse(totalCount, totalCount, maximumCount: maximumCount));
+                ExpectBrowse(maximumCount).Respond("application/json", BuildResponse(totalCount, totalCount, maximumCount: maximumCount));
             }
 
             var result = await _retriever.RetrieveAllAsync(new CultureInfo("en-US"));
@@ -123,8 +219,8 @@ namespace Webserver.API.UnitTests
         [Test]
         public async Task RetrieveAllAsync_DoesNotSpliceResponsesWhenTimestampPrecisionIsLost()
         {
-            ExpectBrowse(50).Respond("application/json", BuildResponse(50, 75, "2026-09-27T00:00:00.514678521Z"));
-            ExpectBrowse(75).Respond("application/json", BuildResponse(75, 75, "2026-09-27T00:00:00.514678531Z", 1));
+            ExpectBrowse(1).Respond("application/json", BuildResponse(1, 75, "2026-09-27T00:00:00.514678521Z"));
+            ExpectBrowse(3200).Respond("application/json", BuildResponse(75, 75, "2026-09-27T00:00:00.514678531Z", 1));
 
             var result = await _retriever.RetrieveAllAsync(new CultureInfo("en-US"));
 
@@ -136,26 +232,22 @@ namespace Webserver.API.UnitTests
         [TestCase(74, LastModified)]
         [TestCase(76, LastModified)]
         [TestCase(75, "2026-09-27T00:01:00Z")]
-        public void RetrieveAllAsync_ThrowsWhenBufferChangeIsDetected(int changedCount, string lastModified)
+        public async Task RetrieveAllAsync_CompleteResponseAfterBufferChange_ReturnsLatestResponse(int changedCount, string lastModified)
         {
-            ExpectBrowse(50).Respond("application/json", BuildResponse(50, 75));
-            ExpectBrowse(75).Respond("application/json", BuildResponse(Math.Min(75, changedCount), changedCount, lastModified));
+            ExpectBrowse(1).Respond("application/json", BuildResponse(1, 75));
+            ExpectBrowse(3200).Respond("application/json", BuildResponse(changedCount, changedCount, lastModified));
 
-            var exception = Assert.ThrowsAsync<InvalidOperationException>(async () =>
-                await _retriever.RetrieveAllAsync(new CultureInfo("en-US")));
+            var result = await _retriever.RetrieveAllAsync(new CultureInfo("en-US"));
 
-            Assert.That(exception.Message, Does.Contain("changed"));
+            Assert.That(result.Entries.Count, Is.EqualTo(changedCount));
             _mockHttp.VerifyNoOutstandingExpectation();
         }
 
-        [TestCase(0)]
-        [TestCase(50)]
-        [TestCase(74)]
         [TestCase(76)]
-        public void RetrieveAllAsync_RejectsIncompleteOrOversizedFinalResponse(int returnedCount)
+        public void RetrieveAllAsync_RejectsOversizedFinalResponse(int returnedCount)
         {
-            ExpectBrowse(50).Respond("application/json", BuildResponse(50, 75));
-            ExpectBrowse(75).Respond("application/json", BuildResponse(returnedCount, 75));
+            ExpectBrowse(1).Respond("application/json", BuildResponse(1, 75));
+            ExpectBrowse(3200).Respond("application/json", BuildResponse(returnedCount, 75));
 
             Assert.ThrowsAsync<InvalidOperationException>(async () =>
                 await _retriever.RetrieveAllAsync(new CultureInfo("en-US")));
@@ -163,12 +255,12 @@ namespace Webserver.API.UnitTests
         }
 
         [TestCase(0, -1)]
-        [TestCase(50, 3201)]
-        [TestCase(49, 75)]
+        [TestCase(1, 3201)]
+        [TestCase(2, 75)]
         [TestCase(1, 0)]
         public void RetrieveAllAsync_RejectsInvalidInitialResponse(int returnedCount, int totalCount)
         {
-            ExpectBrowse(50).Respond("application/json", BuildResponse(returnedCount, totalCount));
+            ExpectBrowse(1).Respond("application/json", BuildResponse(returnedCount, totalCount));
 
             Assert.ThrowsAsync<InvalidOperationException>(async () =>
                 await _retriever.RetrieveAllAsync(new CultureInfo("en-US")));
@@ -178,7 +270,7 @@ namespace Webserver.API.UnitTests
         [Test]
         public void RetrieveAllAsync_PropagatesRequestFailure()
         {
-            ExpectBrowse(50).Throw(new HttpRequestException("diagnostic buffer request failed"));
+            ExpectBrowse(1).Throw(new HttpRequestException("diagnostic buffer request failed"));
 
             Assert.ThrowsAsync<HttpRequestException>(async () =>
                 await _retriever.RetrieveAllAsync(new CultureInfo("en-US")));
@@ -190,12 +282,12 @@ namespace Webserver.API.UnitTests
         {
             using (var cancellation = new CancellationTokenSource())
             {
-                ExpectBrowse(50).Respond(() =>
+                ExpectBrowse(1).Respond(() =>
                 {
                     cancellation.Cancel();
                     return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
                     {
-                        Content = new StringContent(BuildResponse(50, 75))
+                        Content = new StringContent(BuildResponse(1, 75))
                     });
                 });
 
@@ -213,12 +305,12 @@ namespace Webserver.API.UnitTests
                 Mode = ApiBrowseFilterMode.Include,
                 Attributes = new List<ApiDiagnosticBufferBrowseFilterAttributes> { ApiDiagnosticBufferBrowseFilterAttributes.ShortText }
             };
-            foreach (var count in new[] { 50, 75 })
+            foreach (var count in new[] { 1, 3200 })
             {
                 ExpectBrowse(count)
                     .WithPartialContent("\"language\":\"de-DE\"")
                     .WithPartialContent("\"filters\":{\"mode\":\"include\",\"attributes\":[\"short_text\"]}")
-                    .Respond("application/json", BuildResponse(count, 75));
+                    .Respond("application/json", BuildResponse(Math.Min(count, 75), 75));
             }
 
             await _retriever.RetrieveAllAsync(new CultureInfo("de-DE"), filters);
@@ -228,8 +320,43 @@ namespace Webserver.API.UnitTests
         private MockedRequest ExpectBrowse(int count) => _mockHttp.Expect(HttpMethod.Post, $"https://{Ip}/api/jsonrpc")
             .WithPartialContent($"\"count\":{count}");
 
+        private sealed class DiagnosticBufferTracingHandler : DelegatingHandler
+        {
+            protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            {
+                var requestBody = await request.Content.ReadAsStringAsync();
+                var response = await base.SendAsync(request, cancellationToken);
+                var rpc = JObject.Parse(requestBody);
+                if ((string)rpc["method"] == "DiagnosticBuffer.Browse")
+                {
+                    var body = JObject.Parse(await response.Content.ReadAsStringAsync());
+                    var result = body["result"];
+                    if (result != null)
+                    {
+                        TestContext.Progress.WriteLine($"Browse requested {(int?)rpc["params"]?["count"]}, " +
+                            $"returned {(result["entries"] as JArray)?.Count ?? 0}/{(int?)result["count_current"]}, max {(int?)result["count_max"]}.");
+                    }
+                }
+                return response;
+            }
+        }
+
+        private sealed class RecordingLogger : ILogger
+        {
+            public List<string> Warnings { get; } = new List<string>();
+            public IDisposable BeginScope<TState>(TState state) => null;
+            public bool IsEnabled(LogLevel logLevel) => true;
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception exception, Func<TState, Exception, string> formatter)
+            {
+                if (logLevel == LogLevel.Warning)
+                {
+                    Warnings.Add(formatter(state, exception));
+                }
+            }
+        }
+
         private static string BuildResponse(int returnedCount, int totalCount, string lastModified = LastModified,
-            int firstEntry = 0, int maximumCount = 3200)
+            int firstEntry = 0, int maximumCount = 3200, bool omitTimestamp = false)
         {
             var entries = new JArray(Enumerable.Range(firstEntry, returnedCount).Select(index =>
                 new JObject
@@ -242,6 +369,13 @@ namespace Webserver.API.UnitTests
                     ["help_text"] = string.Empty,
                     ["event"] = new JObject { ["textlist_id"] = 1, ["text_id"] = index }
                 }));
+            if (omitTimestamp)
+            {
+                foreach (JObject entry in entries)
+                {
+                    entry.Remove("timestamp");
+                }
+            }
             return new JObject
             {
                 ["jsonrpc"] = "2.0",
@@ -254,7 +388,7 @@ namespace Webserver.API.UnitTests
                     ["count_max"] = maximumCount,
                     ["language"] = "en-US"
                 }
-            }.ToString(Formatting.None);
+            }.ToString(Formatting.None, Array.Empty<JsonConverter>());
         }
     }
 }

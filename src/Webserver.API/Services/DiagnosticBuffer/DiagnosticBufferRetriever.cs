@@ -39,9 +39,10 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.DiagnosticBuffer
         /// The first request asks for one entry and caches the reported <c>count_max</c>.
         /// If exactly one entry is available, that response is returned; otherwise, a request
         /// for the cached maximum is made. Later calls request the cached maximum directly.
-        /// If a full-size response is incomplete, a small follow-up request attempts to merge
+        /// If a full-size response is incomplete and the buffer is below capacity, a small follow-up request attempts to merge
         /// newly arrived entries by matching the timestamp of the first original entry.
-        /// If the overlap cannot be matched, one full-size fallback request is returned.
+        /// At capacity, rollover can replace old entries without changing the count.
+        /// In that case, or if the overlap cannot be matched, one full-size fallback request is returned.
         /// An incomplete fallback is returned with its reported count and logged as a warning
         /// when a logger is provided.
         /// </remarks>
@@ -71,7 +72,8 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.DiagnosticBuffer
             }
 
             var missingCount = complete.Count_Current - complete.Entries.Count;
-            if (complete.Entries.Count > 0 && complete.Entries[0].Timestamp != default)
+            if (complete.Count_Current < complete.Count_Max &&
+                complete.Entries.Count > 0 && complete.Entries[0].Timestamp != default)
             {
                 var recent = await BrowseAsync(language, (uint)missingCount + 1, filters, cancellationToken);
                 if (recent.Entries.Count == missingCount + 1 &&

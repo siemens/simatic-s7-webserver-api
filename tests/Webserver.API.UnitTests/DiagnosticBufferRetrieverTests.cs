@@ -57,6 +57,34 @@ namespace Webserver.API.UnitTests
         }
 
         [Test]
+        public async Task RetrieveAllAsync_FullBufferRollsOverWithEqualTimestamps_ReturnsLatestRead()
+        {
+            // Entry 4 rolls out when entry 0 arrives. Entries 2 and 3 have the same timestamp.
+            var partial = JObject.Parse(BuildResponse(2, 4, firstEntry: 3, maximumCount: 4));
+            var recent = JObject.Parse(BuildResponse(3, 4, maximumCount: 4));
+            var latest = JObject.Parse(BuildResponse(4, 4, maximumCount: 4));
+            var timestamp = partial["result"]["entries"][0]["timestamp"];
+            recent["result"]["entries"][2]["timestamp"] = timestamp.DeepClone();
+            latest["result"]["entries"][2]["timestamp"] = timestamp.DeepClone();
+            var fullReads = 0;
+            _mockHttp.When(HttpMethod.Post, $"https://{Ip}/api/jsonrpc")
+                .WithPartialContent("\"count\":1").Respond("application/json", BuildResponse(1, 4, maximumCount: 4));
+            _mockHttp.When(HttpMethod.Post, $"https://{Ip}/api/jsonrpc")
+                .WithPartialContent("\"count\":3").Respond("application/json", recent.ToString());
+            _mockHttp.When(HttpMethod.Post, $"https://{Ip}/api/jsonrpc")
+                .WithPartialContent("\"count\":4").Respond(() => Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+                {
+                    Content = new StringContent((++fullReads == 1 ? partial : latest).ToString())
+                }));
+
+            var result = await _retriever.RetrieveAllAsync(new CultureInfo("en-US"));
+
+            Assert.That(result.Entries.Select(entry => entry.Short_Text),
+                Is.EqualTo(new[] { "entry-0", "entry-1", "entry-2", "entry-3" }));
+            Assert.That(fullReads, Is.EqualTo(2));
+        }
+
+        [Test]
         public async Task RetrieveAllAsync_IncompleteMaximumResponse_MergesMatchingOverlap()
         {
             ExpectBrowse(1).Respond("application/json", BuildResponse(1, 4));

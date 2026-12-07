@@ -144,7 +144,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Syslog
                     }
                     else if (entries.Count == 1 && requestedCount > 1)
                     {
-                        _logger?.LogDebug(
+                        _logger?.LogInformation(
                             "Syslog.Browse returned only the continuation entry at ID {First}; treating it as the oldest retained entry.", first);
                         completed = true;
                     }

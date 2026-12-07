@@ -37,7 +37,7 @@ namespace Webserver.API.UnitTests
                     {
                         SynchronizationContext.SetSynchronizationContext(context);
                         try { handler.ApiSyslogBrowse(); }
-                        catch (Exception ex) { actual = ex; }
+                        catch (HttpRequestException ex) { actual = ex; }
                         finally { finished.Set(); }
                     }) { IsBackground = true };
                     thread.Start();

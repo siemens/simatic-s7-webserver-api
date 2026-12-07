@@ -86,7 +86,10 @@ var directoryHandler = serviceFactory.GetApiDirectoryHandler(requestHandler);
 await directoryHandler.DownloadAsync(resource, @"C:\Downloads");
 ```
 
-The destination directory must already exist. Directories are browsed recursively and created
+The destination directory is created if it does not exist, unless
+`createDirectoryIfNotExists: false` is specified. The destination tree and its path components
+must be trusted and protected from untrusted changes
+during the download. Directories are browsed recursively and created
 under the destination, including empty directories. Existing files cause an exception unless
 `overwriteExistingFiles: true` is specified; unrelated local files are not deleted. A failure or
 cancellation can leave previously downloaded files in place. For the PLC root, use a directory

@@ -30,6 +30,7 @@ namespace Webserver.API.UnitTests
         private byte[] content;
         private HttpStatusCode ticketStatus;
         private CancellationTokenSource cancelDuringTicket;
+        private Action<string> beforeBrowseResponse;
 
         [SetUp]
         public void SetUp()
@@ -42,6 +43,7 @@ namespace Webserver.API.UnitTests
             content = new byte[0];
             ticketStatus = HttpStatusCode.OK;
             cancelDuringTicket = null;
+            beforeBrowseResponse = null;
         }
 
         [TearDown]
@@ -70,6 +72,7 @@ namespace Webserver.API.UnitTests
                 switch (method)
                 {
                     case "Files.Browse":
+                        beforeBrowseResponse?.Invoke(path);
                         var resources = path == "/"
                             ? "[{\"name\":\"root\",\"type\":\"dir\"}]"
                             : path == "/root"
@@ -126,6 +129,133 @@ namespace Webserver.API.UnitTests
         }
 
         [Test]
+        public async Task DownloadAsync_Directory_CreatesDestinationBeforeBrowsing()
+        {
+            var destinationExistsDuringBrowse = false;
+            beforeBrowseResponse = path =>
+            {
+                if (path == "/root")
+                    destinationExistsDuringBrowse = Directory.Exists(Path.Combine(directory, "root"));
+            };
+
+            var handler = CreateHandler();
+            await handler.DownloadAsync(new ApiFileResource { Name = "root", Type = ApiFileResourceType.Dir }, directory);
+
+            Assert.That(destinationExistsDuringBrowse, Is.True);
+        }
+
+        [Test]
+        public async Task DownloadAsync_ExistingDirectory_MergesDownloadedChildren()
+        {
+            var existingDirectory = Path.Combine(directory, "root");
+            Directory.CreateDirectory(existingDirectory);
+            File.WriteAllText(Path.Combine(existingDirectory, "existing.txt"), "keep");
+
+            var handler = CreateHandler();
+            await handler.DownloadAsync(new ApiFileResource { Name = "root", Type = ApiFileResourceType.Dir }, directory);
+
+            Assert.That(File.ReadAllText(Path.Combine(existingDirectory, "existing.txt")), Is.EqualTo("keep"));
+            Assert.That(File.Exists(Path.Combine(existingDirectory, "nested", "data.txt")), Is.True);
+        }
+
+        [Test]
+        public async Task DownloadAsync_Default_CreatesMissingDirectories()
+        {
+            var destination = Path.Combine(directory, "new", "destination");
+            var handler = CreateHandler();
+            await handler.DownloadAsync(new ApiFileResource { Name = "/", Type = ApiFileResourceType.Dir },
+                destination);
+
+            Assert.That(File.Exists(Path.Combine(destination, "root", "nested", "data.txt")), Is.True);
+        }
+
+        [Test]
+        public void Download_Default_CreatesMissingDirectory()
+        {
+            var destination = Path.Combine(directory, "new");
+            var handler = CreateHandler();
+            handler.Download(new ApiFileResource { Name = "data.txt", Type = ApiFileResourceType.File },
+                destination);
+
+            Assert.That(File.Exists(Path.Combine(destination, "data.txt")), Is.True);
+        }
+
+        [Test]
+        public void DownloadAsync_MissingDestination_ThrowsWhenCreationDisabled()
+        {
+            var destination = Path.Combine(directory, "missing");
+            var resource = new ApiFileResource { Name = "data.txt", Type = ApiFileResourceType.File };
+            var handler = CreateHandler();
+
+            Assert.ThrowsAsync<DirectoryNotFoundException>(() => handler.DownloadAsync(
+                resource, destination, createDirectoryIfNotExists: false));
+            Assert.That(Directory.Exists(destination), Is.False);
+            Assert.That(downloads, Is.Empty);
+        }
+
+        [Test]
+        public void Download_MissingDestination_ThrowsWhenCreationDisabled()
+        {
+            var destination = Path.Combine(directory, "missing");
+            var handler = CreateHandler();
+            Assert.Throws<DirectoryNotFoundException>(() => handler.Download(
+                new ApiFileResource { Name = "data.txt", Type = ApiFileResourceType.File },
+                destination, createDirectoryIfNotExists: false));
+            Assert.That(Directory.Exists(destination), Is.False);
+        }
+
+        [Test]
+        public void DownloadAsync_DestinationIsFile_DoesNotOverwriteIt()
+        {
+            var destination = Path.Combine(directory, "existing.txt");
+            File.WriteAllText(destination, "local");
+            var handler = CreateHandler();
+            Assert.CatchAsync<IOException>(() => handler.DownloadAsync(
+                new ApiFileResource { Name = "data.txt", Type = ApiFileResourceType.File }, destination));
+            Assert.That(File.ReadAllText(destination), Is.EqualTo("local"));
+            Assert.That(downloads, Is.Empty);
+        }
+
+        [Test]
+        public void DownloadAsync_CreateDestination_WhenCancelled_DoesNotCreateDirectory()
+        {
+            var destination = Path.Combine(directory, "missing");
+            var handler = CreateHandler();
+            using (var cancellation = new CancellationTokenSource())
+            {
+                cancellation.Cancel();
+                Assert.ThrowsAsync<OperationCanceledException>(() => handler.DownloadAsync(
+                    new ApiFileResource { Name = "data.txt", Type = ApiFileResourceType.File }, destination,
+                    createDirectoryIfNotExists: true, cancellationToken: cancellation.Token));
+            }
+            Assert.That(Directory.Exists(destination), Is.False);
+        }
+
+        [Test]
+        public async Task DownloadAsync_CreateDestination_ForwardsOverwriteOption()
+        {
+            var file = Path.Combine(directory, "data.txt");
+            File.WriteAllText(file, "local");
+            content = Encoding.UTF8.GetBytes("updated");
+            var handler = CreateHandler();
+
+            await handler.DownloadAsync(new ApiFileResource { Name = "data.txt", Type = ApiFileResourceType.File },
+                directory, createDirectoryIfNotExists: true, overwriteExistingFiles: true);
+
+            Assert.That(File.ReadAllText(file), Is.EqualTo("updated"));
+        }
+
+        [Test]
+        public void DownloadAsync_CreateDestination_NullResourceDoesNotCreateDirectory()
+        {
+            var destination = Path.Combine(directory, "missing");
+            var handler = CreateHandler();
+            Assert.ThrowsAsync<ArgumentNullException>(() => handler.DownloadAsync(
+                null, destination, createDirectoryIfNotExists: true));
+            Assert.That(Directory.Exists(destination), Is.False);
+        }
+
+        [Test]
         public async Task DownloadAsync_ExistingFile_RequiresExplicitOverwrite()
         {
             var handler = CreateHandler();
@@ -143,7 +273,7 @@ namespace Webserver.API.UnitTests
 #if NET6_0_OR_GREATER
         [TestCase(false)]
         [TestCase(true)]
-        public async Task DownloadAsync_DanglingFileSymlink_DoesNotWriteOutsideDestination(bool overwriteExistingFiles)
+        public void DownloadAsync_DanglingFileSymlink_DoesNotWriteOutsideDestination(bool overwriteExistingFiles)
         {
             var linkPath = Path.Combine(directory, "data.txt");
             var outsidePath = Path.Combine(Path.GetDirectoryName(directory), Guid.NewGuid().ToString("N") + ".txt");
@@ -161,25 +291,53 @@ namespace Webserver.API.UnitTests
                 }
 
                 var handler = CreateHandler();
-                if (overwriteExistingFiles)
-                {
-                    await handler.DownloadAsync(
-                        new ApiFileResource { Name = "data.txt", Type = ApiFileResourceType.File },
-                        directory, overwriteExistingFiles: true);
-                    Assert.That(File.ReadAllText(linkPath), Is.Empty);
-                }
-                else
-                {
-                    Assert.ThrowsAsync<IOException>(() => handler.DownloadAsync(
-                        new ApiFileResource { Name = "data.txt", Type = ApiFileResourceType.File }, directory));
-                }
+                Assert.ThrowsAsync<IOException>(() => handler.DownloadAsync(
+                    new ApiFileResource { Name = "data.txt", Type = ApiFileResourceType.File },
+                    directory, overwriteExistingFiles));
 
                 Assert.That(File.Exists(outsidePath), Is.False, "A dangling symlink must not cause a write outside the destination.");
+                Assert.That((File.GetAttributes(linkPath) & FileAttributes.ReparsePoint) != 0, Is.True);
+                Assert.That(downloads, Is.Empty);
             }
             finally
             {
                 File.Delete(linkPath);
                 File.Delete(outsidePath);
+            }
+        }
+
+        [Test]
+        public void DownloadAsync_ExistingDirectorySymlink_IsRejected()
+        {
+            var linkedDirectory = Path.Combine(directory, "root");
+            var outsideDirectory = Path.Combine(Path.GetDirectoryName(directory), Guid.NewGuid().ToString("N"));
+            var linkCreated = false;
+            Directory.CreateDirectory(outsideDirectory);
+
+            try
+            {
+                try
+                {
+                    Directory.CreateSymbolicLink(linkedDirectory, outsideDirectory);
+                    linkCreated = true;
+                }
+                catch (Exception exception) when (exception is UnauthorizedAccessException ||
+                    exception is IOException || exception is PlatformNotSupportedException)
+                {
+                    Assert.Ignore($"The test environment does not permit creating symbolic links: {exception.Message}");
+                }
+
+                var handler = CreateHandler();
+                Assert.ThrowsAsync<IOException>(() => handler.DownloadAsync(
+                    new ApiFileResource { Name = "/", Type = ApiFileResourceType.Dir }, directory));
+                Assert.That(File.Exists(Path.Combine(outsideDirectory, "nested", "data.txt")), Is.False);
+                Assert.That(downloads, Is.Empty);
+            }
+            finally
+            {
+                if (linkCreated)
+                    Directory.Delete(linkedDirectory, false);
+                Directory.Delete(outsideDirectory, true);
             }
         }
 #endif

@@ -40,21 +40,30 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.FileHandling
         }
 
         /// <inheritdoc />
-        public void Download(ApiFileResource resource, string pathToDownloadDirectory, bool overwriteExistingFiles = false)
-            => Task.Run(() => DownloadAsync(resource, pathToDownloadDirectory, overwriteExistingFiles)).GetAwaiter().GetResult();
+        public void Download(ApiFileResource resource, string pathToDownloadDirectory, bool overwriteExistingFiles = false,
+            bool createDirectoryIfNotExists = true)
+            => Task.Run(() => DownloadAsync(resource, pathToDownloadDirectory, overwriteExistingFiles, createDirectoryIfNotExists)).GetAwaiter().GetResult();
 
         /// <inheritdoc />
         public async Task DownloadAsync(ApiFileResource resource, string pathToDownloadDirectory,
-            bool overwriteExistingFiles = false, CancellationToken cancellationToken = default)
+            bool overwriteExistingFiles = false, bool createDirectoryIfNotExists = true,
+            CancellationToken cancellationToken = default)
         {
             if (resource == null)
                 throw new ArgumentNullException(nameof(resource));
             if (string.IsNullOrWhiteSpace(pathToDownloadDirectory))
                 throw new ArgumentException("A download directory is required.", nameof(pathToDownloadDirectory));
+            cancellationToken.ThrowIfCancellationRequested();
             if (!Directory.Exists(pathToDownloadDirectory))
-                throw new DirectoryNotFoundException($"The download directory '{pathToDownloadDirectory}' does not exist.");
+            {
+                if (!createDirectoryIfNotExists)
+                    throw new DirectoryNotFoundException($"The download directory '{pathToDownloadDirectory}' does not exist.");
+                Directory.CreateDirectory(pathToDownloadDirectory);
+            }
 
-            await DownloadResourceAsync(resource, Path.GetFullPath(pathToDownloadDirectory), overwriteExistingFiles, cancellationToken).ConfigureAwait(false);
+            var destination = Path.GetFullPath(pathToDownloadDirectory);
+            EnsureDestinationDirectoryIsSafe(destination);
+            await DownloadResourceAsync(resource, destination, overwriteExistingFiles, cancellationToken).ConfigureAwait(false);
         }
 
         private async Task DownloadResourceAsync(ApiFileResource resource, string destination,
@@ -71,14 +80,22 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.FileHandling
             var target = isRoot ? destination : PathSafetyHelper.GetContainedFilePath(destination, resource.Name);
             if (resource.Type == Enums.ApiFileResourceType.File)
             {
-                if (!overwriteExistingFiles && File.Exists(target))
+                var existingAttributes = GetAttributesIfExists(target);
+                if (existingAttributes.HasValue && (existingAttributes.Value & FileAttributes.ReparsePoint) != 0)
+                    throw new IOException($"File '{target}' is a symbolic link or reparse point.");
+                if (existingAttributes.HasValue && (existingAttributes.Value & FileAttributes.Directory) != 0)
+                    throw new IOException($"A directory already exists at '{target}'.");
+                if (!overwriteExistingFiles && existingAttributes.HasValue)
                     throw new IOException($"File '{target}' already exists.");
                 await ApiFileHandler.DownloadFileAsync(resource.GetVarNameForMethods(), destination, overwriteExistingFiles, cancellationToken).ConfigureAwait(false);
             }
             else if (resource.Type == Enums.ApiFileResourceType.Dir)
             {
-                if (!isRoot && Directory.Exists(target) && (File.GetAttributes(target) & FileAttributes.ReparsePoint) != 0)
+                var existingAttributes = isRoot ? null : GetAttributesIfExists(target);
+                if (existingAttributes.HasValue && (existingAttributes.Value & FileAttributes.ReparsePoint) != 0)
                     throw new IOException($"Directory '{target}' is a symbolic link or reparse point.");
+                if (existingAttributes.HasValue && (existingAttributes.Value & FileAttributes.Directory) == 0)
+                    throw new IOException($"A file already exists at '{target}'.");
                 Directory.CreateDirectory(target);
                 var response = await ApiRequestHandler.FilesBrowseAsync(isRoot ? "/" : resource.GetVarNameForMethods(), cancellationToken).ConfigureAwait(false);
                 var parents = resource.Parents == null ? new List<ApiFileResource>() : new List<ApiFileResource>(resource.Parents);
@@ -94,6 +111,31 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.FileHandling
             {
                 throw new ArgumentException($"Unsupported resource type '{resource.Type}'.", nameof(resource));
             }
+        }
+
+        private static FileAttributes? GetAttributesIfExists(string path)
+        {
+            try
+            {
+                return File.GetAttributes(path);
+            }
+            catch (FileNotFoundException)
+            {
+                return null;
+            }
+            catch (DirectoryNotFoundException)
+            {
+                return null;
+            }
+        }
+
+        private static void EnsureDestinationDirectoryIsSafe(string path)
+        {
+            var attributes = GetAttributesIfExists(path);
+            if (!attributes.HasValue || (attributes.Value & FileAttributes.Directory) == 0)
+                throw new DirectoryNotFoundException($"The download directory '{path}' does not exist.");
+            if ((attributes.Value & FileAttributes.ReparsePoint) != 0)
+                throw new IOException($"The download directory '{path}' is a symbolic link or reparse point.");
         }
 
         /// <summary>

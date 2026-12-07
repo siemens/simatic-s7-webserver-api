@@ -17,19 +17,28 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.FileHandling
         /// Download a PLC file or recursively download a directory into the local destination.
         /// </summary>
         /// <param name="resource">The PLC resource to download.</param>
-        /// <param name="pathToDownloadDirectory">An existing local destination directory.</param>
-        /// <param name="overwriteExistingFiles">Whether existing local files may be overwritten.</param>
-        void Download(ApiFileResource resource, string pathToDownloadDirectory, bool overwriteExistingFiles = false);
+        /// <param name="pathToDownloadDirectory">A local destination directory that is not a symbolic link or reparse point.
+        /// The destination tree and its path components must be trusted and must not be modified by untrusted processes
+        /// during the download.</param>
+        /// <param name="overwriteExistingFiles">Whether existing local files may be overwritten. Symbolic links and reparse points
+        /// are always rejected.</param>
+        /// <param name="createDirectoryIfNotExists">Whether to create a missing destination directory. Defaults to true.</param>
+        void Download(ApiFileResource resource, string pathToDownloadDirectory, bool overwriteExistingFiles = false,
+            bool createDirectoryIfNotExists = true);
         /// <summary>
         /// Download a PLC file or recursively download a directory into the local destination.
         /// </summary>
         /// <param name="resource">The PLC resource to download.</param>
-        /// <param name="pathToDownloadDirectory">An existing local destination directory.</param>
-        /// <param name="overwriteExistingFiles">Whether existing local files may be overwritten.</param>
+        /// <param name="pathToDownloadDirectory">A local destination directory that is not a symbolic link or reparse point.
+        /// The destination tree and its path components must be trusted and must not be modified by untrusted processes
+        /// during the download.</param>
+        /// <param name="overwriteExistingFiles">Whether existing local files may be overwritten. Symbolic links and reparse points
+        /// are always rejected.</param>
+        /// <param name="createDirectoryIfNotExists">Whether to create a missing destination directory. Defaults to true.</param>
         /// <param name="cancellationToken">Token used to cancel the operation.</param>
         /// <returns>A task representing the download.</returns>
         Task DownloadAsync(ApiFileResource resource, string pathToDownloadDirectory, bool overwriteExistingFiles = false,
-            CancellationToken cancellationToken = default);
+            bool createDirectoryIfNotExists = true, CancellationToken cancellationToken = default);
         /// <summary>
         /// Get all Resources underneath the given resource
         /// </summary>

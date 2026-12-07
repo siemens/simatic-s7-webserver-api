@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using System;
 using System.Diagnostics;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace Siemens.Simatic.S7.Webserver.API.Services.HelperHandlers
 {
@@ -54,6 +55,40 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.HelperHandlers
             {
                 if (!Value()) throw new ConditionNotYetReachedException();
             }, TimeOut, CycleTime, errorMessageForException, cancellationToken);
+        }
+
+        public async Task<TimeSpan> ForTrueAsync(Func<Task<bool>> value, string errorMessageForException = "", CancellationToken cancellationToken = default)
+        {
+            var sw = Stopwatch.StartNew();
+            var start = DateTime.UtcNow;
+            Exception lastException = null;
+            while (!(DateTime.UtcNow.Subtract(start) > TimeOut))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                try
+                {
+                    if (await value().ConfigureAwait(false))
+                        return sw.Elapsed;
+                }
+                catch (Exception e)
+                {
+                    if (e is OutOfMemoryException || e is StackOverflowException || e is ThreadAbortException)
+                        throw;
+                    Logger?.LogDebug(e, $"While waiting for a condition!");
+                    lastException = e;
+                }
+                var timeSpentSinceStartingWaitForCondition = DateTime.UtcNow.Subtract(start);
+                var timeSpentAfterSleeping = timeSpentSinceStartingWaitForCondition.Add(CycleTime);
+                if (timeSpentAfterSleeping > TimeOut)
+                {
+                    Logger?.LogTrace($"Skipping sleep since {timeSpentAfterSleeping} will be bigger than configured timeout: {TimeOut}!");
+                    break;
+                }
+                await Task.Delay(CycleTime, cancellationToken).ConfigureAwait(false);
+            }
+            var exc = new TimeoutException($"{DateTime.Now}: Could not successfully wait for the Condition to be applied within {TimeOut}!{Environment.NewLine}Retried every {CycleTime}!{Environment.NewLine}{errorMessageForException}", lastException);
+            Logger?.LogError(exc, $"trying to {nameof(WaitForCondition)}!");
+            throw exc;
         }
 
         /// <summary>

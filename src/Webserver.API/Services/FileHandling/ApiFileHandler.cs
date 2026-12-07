@@ -54,8 +54,8 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.FileHandling
             {
                 throw new DirectoryNotFoundException($"the given directory at {Environment.NewLine}{pathToDownloadDirectory}{Environment.NewLine} has not been found!");
             }
-            var ticketId = (await ApiRequestHandler.FilesDownloadAsync(resource, cancellationToken)).Result;
-            return (await ApiTicketHandler.HandleDownloadAsync(ticketId, pathToDownloadDirectory, overwriteExistingFile, cancellationToken)).File_Downloaded;
+            var ticketId = (await ApiRequestHandler.FilesDownloadAsync(resource, cancellationToken).ConfigureAwait(false)).Result;
+            return (await ApiTicketHandler.HandleDownloadAsync(ticketId, pathToDownloadDirectory, overwriteExistingFile, cancellationToken).ConfigureAwait(false)).File_Downloaded;
         }
 
         /// <summary>
@@ -66,7 +66,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.FileHandling
         /// <param name="overrideExistingFile">choose whether you want to replace an existing file or add another file with that name to you download directory in case one already exists</param>
         /// <returns>FileInfo</returns>
         public FileInfo DownloadFile(string resource, string pathToDownloadDirectory = null, bool overrideExistingFile = false)
-            => DownloadFileAsync(resource, pathToDownloadDirectory, overrideExistingFile).GetAwaiter().GetResult();
+            => Task.Run(() => DownloadFileAsync(resource, pathToDownloadDirectory, overrideExistingFile)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Download and clear a datalog on the PLC. Creates a file ticket which the client can use to retrieve a data log from the PLC and clear it upon completion. 
@@ -84,8 +84,8 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.FileHandling
             {
                 throw new DirectoryNotFoundException($"the given directory at {Environment.NewLine}{pathToDownloadDirectory}{Environment.NewLine} has not been found!");
             }
-            var ticketId = (await ApiRequestHandler.DatalogsDownloadAndClearAsync(resource, cancellationToken)).Result;
-            return (await ApiTicketHandler.HandleDownloadAsync(ticketId, pathToDownloadDirectory, overwriteExistingFile, cancellationToken)).File_Downloaded;
+            var ticketId = (await ApiRequestHandler.DatalogsDownloadAndClearAsync(resource, cancellationToken).ConfigureAwait(false)).Result;
+            return (await ApiTicketHandler.HandleDownloadAsync(ticketId, pathToDownloadDirectory, overwriteExistingFile, cancellationToken).ConfigureAwait(false)).File_Downloaded;
         }
 
         /// <summary>
@@ -97,7 +97,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.FileHandling
         /// <param name="overwriteExistingFile">choose whether you want to replace an existing file or add another file with that name to you download directory in case one already exists</param>
         /// <returns>FileInfo</returns>
         public FileInfo DataLogs_DownloadAndClear(string resource, string pathToDownloadDirectory = null, bool overwriteExistingFile = false)
-            => DataLogs_DownloadAndClearAsync(resource, pathToDownloadDirectory, overwriteExistingFile).GetAwaiter().GetResult();
+            => Task.Run(() => DataLogs_DownloadAndClearAsync(resource, pathToDownloadDirectory, overwriteExistingFile)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Upload a resource to the File API
@@ -108,8 +108,8 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.FileHandling
         /// <returns>Task to upload the file</returns>
         public async Task DeployFileAsync(string resource, string filePath, CancellationToken cancellationToken = default)
         {
-            var ticket = await ApiRequestHandler.FilesCreateAsync(resource, cancellationToken);
-            await ApiTicketHandler.HandleUploadAsync(ticket.Result, filePath, cancellationToken);
+            var ticket = await ApiRequestHandler.FilesCreateAsync(resource, cancellationToken).ConfigureAwait(false);
+            await ApiTicketHandler.HandleUploadAsync(ticket.Result, filePath, cancellationToken).ConfigureAwait(false);
         }
         /// <summary>
         /// Upload a resource to the File API
@@ -117,7 +117,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.FileHandling
         /// <param name="resource">resource name on the PLC File API endpoint</param>
         /// <param name="filePath">path to the local file to upload</param>
         public void DeployFile(string resource, string filePath)
-         => DeployFileAsync(resource, filePath).GetAwaiter().GetResult();
+         => Task.Run(() => DeployFileAsync(resource, filePath)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Upload a resource to the File API
@@ -128,7 +128,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.FileHandling
         {
             var varNameForMethods = resource.GetVarNameForMethods();
             var accordingFile = PathSafetyHelper.GetContainedFilePath(resource.PathToLocalDirectory, resource.Name);
-            await DeployFileAsync(varNameForMethods, accordingFile, cancellationToken);
+            await DeployFileAsync(varNameForMethods, accordingFile, cancellationToken).ConfigureAwait(false);
         }
 
 
@@ -137,6 +137,6 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.FileHandling
         /// </summary>
         /// <param name="resource">resource to upload - filepath built via the ResourcePathResolver, name on PLC File Api built via GetVarNameForMethods()</param>
         public void DeployFile(ApiFileResource resource)
-            => DeployFileAsync(resource).GetAwaiter().GetResult();
+            => Task.Run(() => DeployFileAsync(resource)).GetAwaiter().GetResult();
     }
 }

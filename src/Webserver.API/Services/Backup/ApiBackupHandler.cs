@@ -52,8 +52,8 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Backup
             {
                 throw new DirectoryNotFoundException($"the given directory at {Environment.NewLine}{pathToDownloadDirectory}{Environment.NewLine} has not been found!");
             }
-            var ticket = (await ApiRequestHandler.PlcCreateBackupAsync(cancellationToken)).Result;
-            return (await ApiTicketHandler.HandleDownloadAsync(ticket, pathToDownloadDirectory, backupName, null, overwriteExistingFile, cancellationToken)).File_Downloaded;
+            var ticket = (await ApiRequestHandler.PlcCreateBackupAsync(cancellationToken).ConfigureAwait(false)).Result;
+            return (await ApiTicketHandler.HandleDownloadAsync(ticket, pathToDownloadDirectory, backupName, null, overwriteExistingFile, cancellationToken).ConfigureAwait(false)).File_Downloaded;
         }
 
         /// <summary>
@@ -65,7 +65,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Backup
         /// <returns>FileInfo</returns>
         /// <exception cref="DirectoryNotFoundException"></exception>
         public FileInfo DownloadBackup(string pathToDownloadDirectory = null, string backupName = null, bool overwriteExistingFile = false)
-            => DownloadBackupAsync(pathToDownloadDirectory, backupName).GetAwaiter().GetResult();
+            => Task.Run(() => DownloadBackupAsync(pathToDownloadDirectory, backupName)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Restores the PLC from a backup file
@@ -99,14 +99,14 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Backup
                 throw new FileNotFoundException($"the given file at {Environment.NewLine}{restoreFilePath}{Environment.NewLine} has not been found!");
             }
 
-            var browseResult = (await ApiRequestHandler.ApiBrowseAsync(externalCancellationToken)).Result;
+            var browseResult = (await ApiRequestHandler.ApiBrowseAsync(externalCancellationToken).ConfigureAwait(false)).Result;
             bool restoreMode = !browseResult.Any(x => x.Name == "Plc.CreateBackup");
             string uploadTicket;
             var waitHandler = new WaitHandler(timeToWait, logger: Logger);
 
             if (!restoreMode)
             {
-                uploadTicket = (await ApiRequestHandler.PlcRestoreBackupAsync(password, externalCancellationToken)).Result;
+                uploadTicket = (await ApiRequestHandler.PlcRestoreBackupAsync(password, externalCancellationToken).ConfigureAwait(false)).Result;
                 using (var internalCancellationTokenSource = new CancellationTokenSource())
                 {
                     try
@@ -115,7 +115,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Backup
                         Stopwatch sw = Stopwatch.StartNew();
                         while (sw.ElapsedMilliseconds < 60_000 || uploadTask.IsCompleted || uploadTask.IsFaulted)
                         {
-                            var brTicketsResp = ApiRequestHandler.ApiBrowseTickets(uploadTicket);
+                            var brTicketsResp = await ApiRequestHandler.ApiBrowseTicketsAsync(uploadTicket).ConfigureAwait(false);
                             string apiTicketData = brTicketsResp.Result.Tickets.First().Data.ToString();
                             if (apiTicketData.Contains("\"restore_state\": \"rebooting_format\"") || externalCancellationToken.IsCancellationRequested)
                             {
@@ -124,7 +124,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Backup
                             }
                         }
                         sw.Stop();
-                        await uploadTask;
+                        await uploadTask.ConfigureAwait(false);
                     }
                     catch (ApiTicketingEndpointUploadException e) when (e.InnerException is TaskCanceledException)
                     {
@@ -135,13 +135,13 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Backup
                         externalCancellationToken.ThrowIfCancellationRequested();
                     }
                 }
-                WaitForPlcReboot(waitHandler, externalCancellationToken);
-                await ApiRequestHandler.ReLoginAsync(userName, password, cancellationToken: externalCancellationToken);
+                await WaitForPlcRebootAsync(waitHandler).ConfigureAwait(false);
+                await ApiRequestHandler.ReLoginAsync(userName, password, cancellationToken: externalCancellationToken).ConfigureAwait(false);
             }
-            uploadTicket = (await ApiRequestHandler.PlcRestoreBackupAsync(password, externalCancellationToken)).Result;
-            await ApiTicketHandler.HandleUploadAsync(uploadTicket, restoreFilePath, externalCancellationToken);
-            WaitForPlcReboot(waitHandler, externalCancellationToken);
-            await ApiRequestHandler.ReLoginAsync(userName, password, cancellationToken: externalCancellationToken);
+            uploadTicket = (await ApiRequestHandler.PlcRestoreBackupAsync(password, externalCancellationToken).ConfigureAwait(false)).Result;
+            await ApiTicketHandler.HandleUploadAsync(uploadTicket, restoreFilePath, externalCancellationToken).ConfigureAwait(false);
+            await WaitForPlcRebootAsync(waitHandler).ConfigureAwait(false);
+            await ApiRequestHandler.ReLoginAsync(userName, password, cancellationToken: externalCancellationToken).ConfigureAwait(false);
         }
 
         /// <summary>
@@ -163,20 +163,19 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Backup
         /// <returns>Task</returns>
         /// <exception cref="FileNotFoundException">File at restorefilepath has not been found</exception>
         public void RestoreBackup(string restoreFilePath, string userName, string password, TimeSpan? timeOut = null)
-            => RestoreBackupAsync(restoreFilePath, userName, password, timeOut).GetAwaiter().GetResult();
+            => Task.Run(() => RestoreBackupAsync(restoreFilePath, userName, password, timeOut)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Wait for the PLC to finish the reboot
         /// </summary>
         /// <param name="waitHandler">waithandler to use for conditional waits</param>
-        /// <param name="cancellationToken">cancellation token (breaks waithandler)</param>
-        private void WaitForPlcReboot(WaitHandler waitHandler, CancellationToken cancellationToken)
+        private async Task WaitForPlcRebootAsync(WaitHandler waitHandler)
         {
-            waitHandler.ForTrue(() =>
+            await waitHandler.ForTrueAsync(async () =>
             {
                 try
                 {
-                    ApiRequestHandler.ApiPing();
+                    await ApiRequestHandler.ApiPingAsync().ConfigureAwait(false);
                     return false;
                 }
                 catch (Exception e)
@@ -186,14 +185,14 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Backup
                     Logger?.LogDebug(e, $"Plc should be rebooting now.");
                     return true;
                 }
-            });
+            }).ConfigureAwait(false);
             Logger?.LogDebug("Wait for plc to be pingable again (reboot).");
-            waitHandler.ForTrue(() =>
+            await waitHandler.ForTrueAsync(async () =>
             {
-                var pingRes = ApiRequestHandler.ApiPing();
+                var pingRes = await ApiRequestHandler.ApiPingAsync().ConfigureAwait(false);
                 Logger?.LogDebug(string.Format("Plc pingable again via api pingresult: {0}", pingRes.Result));
                 return true;
-            });
+            }).ConfigureAwait(false);
         }
     }
 }

@@ -23,5 +23,6 @@ build/
 # MSTest test Results
 [Tt]est[Rr]esult*/
 [Bb]uild[Ll]og.*
-# Local PLC integration tests (not tracked)
+# Local integration and smoke tests (not tracked)
 tests/Webserver.API.IntegrationTests/
+tests/Webserver.API.SmokeTests/

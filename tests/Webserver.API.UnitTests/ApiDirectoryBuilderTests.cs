@@ -15,7 +15,7 @@ namespace Webserver.API.UnitTests
     {
         public string GetLocalNonexistantTmpDirectory()
         {
-            var localTmpDirectory = $@"{Environment.CurrentDirectory}\tmp";
+            var localTmpDirectory = Path.Combine(Environment.CurrentDirectory, "tmp");
             while (Directory.Exists(localTmpDirectory))
             {
                 localTmpDirectory = Path.Combine(localTmpDirectory, "tmp");
@@ -244,7 +244,8 @@ namespace Webserver.API.UnitTests
             Directory.CreateDirectory(TmpDirectory);
             File.WriteAllText(Path.Combine(TmpDirectory, "first.txt"), "");
             File.WriteAllText(Path.Combine(TmpDirectory, "second.txt"), "");
-            var relativePath = Path.GetFileName(TmpDirectory);
+            var relativePath = TmpDirectory.Substring(Environment.CurrentDirectory.Length)
+                .TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
 
             var builder = new ApiDirectoryBuilder(relativePath, new ApiFileResourceBuilder());
             var root = builder.Build((ApiDirectoryBuilderConfiguration)null);

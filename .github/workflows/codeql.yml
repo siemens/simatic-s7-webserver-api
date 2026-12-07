@@ -51,17 +51,10 @@ jobs:
       with:
         dotnet-version: '11.x'
 
-    # Add  MSBuild to the PATH: https://github.com/microsoft/setup-msbuild
-    - name: Setup MSBuild.exe
-      uses: microsoft/setup-msbuild@v3.0.0
-        
-
     - name: Restore Packages
-      run: |
-        nuget restore "WebserverApi.sln"
+      run: dotnet restore "WebserverAPI.sln"
     - name: Build Solution
-      run: |
-        msbuild.exe "WebserverAPI.sln" /p:configuration="Release" /p:UseSharedCompilation=false
+      run: dotnet build "WebserverAPI.sln" --configuration Release --no-restore /p:UseSharedCompilation=false
 
     - name: Perform CodeQL Analysis
       uses: github/codeql-action/analyze@v4.39.5

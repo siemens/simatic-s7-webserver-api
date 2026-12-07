@@ -1,6 +1,6 @@
 ![1518F](./docs/screens/1518F.png)
 # WebserverApi Client Library for .NET
-This package targets .NET Framework 4.8, .NET Standard 2.0, and .NET 8.0, 9.0, and 10.0. NuGet may select a compatible package asset for other frameworks; those are not additional target-specific builds. The library provides methods for calling the PLC Webserver API using HttpClient.
+This package targets .NET Framework 4.8, .NET Standard 2.0, and .NET 10.0 and 11.0. NuGet may select a compatible package asset for other frameworks; those are not additional target-specific builds. The library provides methods for calling the PLC Webserver API using HttpClient.
 
 * Package name: **Siemens.Simatic.S7.Webserver.API**
 
@@ -124,7 +124,7 @@ using System.Net;
 ...
 // For .net48
 ServicePointManager.ServerCertificateValidationCallback += (sender, certificate, chain, sslPolicyErrors) => true;
-// For .NET 8.0 and greater (the package's net8.0+ targets)
+// For .NET 10.0 and greater (the package's net10.0+ targets)
 Siemens.Simatic.S7.Webserver.API.Services.ServerCertificateCallback.CertificateCallback = (sender, cert, chain, sslPolicyErrors) => true;
 ```
 Of course you can also implement a check for the sender and so on.

@@ -12,9 +12,6 @@ This package targets .NET Framework 4.8, .NET Standard 2.0, and .NET 10.0 and 11
   - [Overview](#overview)
   - [Functionality](#functionality)
     - [Feature guides](#feature-guides)
-      - [PLC operations and backups](docs/plc-operations-and-backups.md)
-      - [Alarms and diagnostics](docs/alarms-and-diagnostics.md)
-      - [Connection, authentication, and tickets](docs/connection-authentication-and-tickets.md)
   - [Dependencies](#dependencies)
 - [Engineering](#engineering)
   - [Hardware setup](#hardware-setup)
@@ -411,6 +408,7 @@ Plc Version (S7-1500 + RH) | Client Library Version | S7-1200 G2 | S7-1200
 3.1.x                      | 2.2.x                  |            | 4.7.x
 4.0.x                      | 3.0.x                  | 1.0.x      | 
 4.1.x                      | 3.3.x                  | 4.1.x      | 
+4.2.x                      | 3.3.110 (+x)           | 4.2.x      | 
 
 **Hint**: API availability can differ between the library and PLC models. The S7-1200 (G2) may support API calls available on S7-1500 CPUs, but support depends on firmware. Consult the manual for the relevant firmware version.
 

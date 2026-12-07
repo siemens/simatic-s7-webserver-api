@@ -10,11 +10,29 @@ PLC's `read_diagnostics` authorization.
 `ApiAlarmsBrowseAsync(CultureInfo language, ...)` retrieves alarm entries in the requested
 language. The default page size is 50 and the documented maximum is 5,000. Use `count: 0` to
 request the metadata without entries. You can request a specific alarm ID or supply filters;
-the PLC does not allow the `alarm_id` and `count` filters together.
+the PLC does not allow the `alarm_id` and `count` filters together. `Alarms.Browse` requires
+`read_diagnostics` authorization.
 
 To acknowledge an alarm, pass the alarm's **acknowledgement ID** from the browse response to
 `AlarmsAcknowledgeAsync(id)`. The method returns `true` even if no alarm was acknowledged, so
 do not treat that response alone as confirmation that a particular alarm changed state.
+
+To request up to 5,000 active alarms, specify `count: 5000` and compare the number returned
+with `Count_Current`:
+
+```csharp
+var response = await requestHandler.ApiAlarmsBrowseAsync(
+    CultureInfo.GetCultureInfo("en-US"),
+    count: 5000,
+    cancellationToken: cancellationToken);
+var alarms = response.Result;
+if (alarms == null || (alarms.Entries?.Count ?? 0) != alarms.Count_Current)
+    throw new InvalidOperationException("The alarm response is incomplete.");
+```
+
+The count comparison detects a short response; it does not guarantee a transactional snapshot
+if alarms change during the read. `Last_Modified` can help detect changes between requests,
+but its .NET `DateTime` representation has 100-nanosecond precision.
 
 ## Diagnostic buffer
 

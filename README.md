@@ -71,6 +71,48 @@ The Functionalities come together in the [ApiHttpClientRequestHandler](#apihttpc
 
 Further examples of usage are also provided in the UnitTests of the component.
 
+The request handler supports `Communication.ReadDnsClientSettings`,
+`Communication.ReadInterfaceSettings`, `Communication.ReadConnectionResources`, and
+`Communication.ReadActiveConnections`. The last method requires a `CultureInfo` for
+the requested response language. Interface settings require the interface hardware ID.
+These diagnostic methods require the PLC's `read_diagnostics` authorization.
+Their data models use value equality, including ordered, null-aware array comparisons.
+Because the models are mutable, avoid changing them while they are used as hash keys.
+
+`ModulesUpdateFirmwareAsync(hwid)` initiates an update and returns a ticket ID; upload the
+firmware file using `IApiTicketHandler.HandleUploadAsync(ticketId, filePath)`. The PLC
+requires `update_firmware` authorization and the documented operating conditions.
+PLCSIM Advanced does not actually perform firmware updates.
+
+The methods are available through `IApiRequestHandler` and `IApiRequestFactory`.
+Third-party implementations of these interfaces must implement the new members.
+For an R/H CPU, pass
+`ApiPlcRedundancyId.RedundancyId_1` or `RedundancyId_2` to
+`PlcReadLoadMemoryInformationAsync`; omit it for a non-redundant CPU.
+
+The explicit `PlcCommunicationIntegrationTests` exercise these methods against a
+simulator at `192.168.2.3`, using the `Anonymous` account and an empty password.
+They temporarily bypass certificate validation for that address; use only on a trusted
+test network. The account needs `read_diagnostics` permission. To run them with .NET 10:
+
+```powershell
+dotnet test tests\Webserver.API.UnitTests\Webserver.Api.UnitTests.csproj --framework net10.0 --filter "FullyQualifiedName~PlcCommunicationIntegrationTests" --logger "console;verbosity=detailed"
+```
+
+The firmware test is additionally skipped unless `S7_INTEGRATION_FIRMWARE_UPDATE=1`.
+It initiates an update request, then closes the ticket without uploading a file; it requires
+`update_firmware` permission and STOP mode and can affect a real PLC. Set the environment
+variable only after verifying the target is the intended simulator:
+
+```powershell
+$env:S7_INTEGRATION_FIRMWARE_UPDATE = "1"
+dotnet test tests\Webserver.API.UnitTests\Webserver.Api.UnitTests.csproj --framework net10.0 --filter "FullyQualifiedName=Webserver.API.UnitTests.PlcCommunicationIntegrationTests.UpdateFirmware_RequestTicketOnly" --logger "console;verbosity=detailed"
+Remove-Item Env:\S7_INTEGRATION_FIRMWARE_UPDATE
+```
+
+The load-memory test omits the
+redundancy ID and is intended for a non-R/H CPU.
+
 Synchronous convenience methods run their asynchronous operation on the thread pool and block
 until it completes. Prefer the async methods in UI and other asynchronous code. Library
 continuations and callbacks may run outside the caller's synchronization context; callbacks

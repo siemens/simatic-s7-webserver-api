@@ -3959,6 +3959,62 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <returns>CommunicationProtocolResourcesResponse</returns>
         public CommunicationProtocolResourcesResponse CommunicationReadProtocolResources() => Task.Run(() => CommunicationReadProtocolResourcesAsync()).GetAwaiter().GetResult();
 
+        /// <inheritdoc />
+        public async Task<CommunicationDnsClientSettingsResponse> CommunicationReadDnsClientSettingsAsync(CancellationToken cancellationToken = default)
+        {
+            var request = _apiRequestFactory.GetCommunicationReadDnsClientSettingsRequest();
+            var response = await SendPostRequestAsync(request, cancellationToken).ConfigureAwait(false);
+            return JsonConvert.DeserializeObject<CommunicationDnsClientSettingsResponse>(response);
+        }
+
+        /// <inheritdoc />
+        public CommunicationDnsClientSettingsResponse CommunicationReadDnsClientSettings() => Task.Run(() => CommunicationReadDnsClientSettingsAsync()).GetAwaiter().GetResult();
+
+        /// <inheritdoc />
+        public async Task<CommunicationInterfaceSettingsResponse> CommunicationReadInterfaceSettingsAsync(uint hwid, CancellationToken cancellationToken = default)
+        {
+            var request = _apiRequestFactory.GetCommunicationReadInterfaceSettingsRequest(hwid);
+            var response = await SendPostRequestAsync(request, cancellationToken).ConfigureAwait(false);
+            return JsonConvert.DeserializeObject<CommunicationInterfaceSettingsResponse>(response);
+        }
+
+        /// <inheritdoc />
+        public CommunicationInterfaceSettingsResponse CommunicationReadInterfaceSettings(uint hwid) => Task.Run(() => CommunicationReadInterfaceSettingsAsync(hwid)).GetAwaiter().GetResult();
+
+        /// <inheritdoc />
+        public async Task<CommunicationConnectionResourcesResponse> CommunicationReadConnectionResourcesAsync(CancellationToken cancellationToken = default)
+        {
+            var request = _apiRequestFactory.GetCommunicationReadConnectionResourcesRequest();
+            var response = await SendPostRequestAsync(request, cancellationToken).ConfigureAwait(false);
+            return JsonConvert.DeserializeObject<CommunicationConnectionResourcesResponse>(response);
+        }
+
+        /// <inheritdoc />
+        public CommunicationConnectionResourcesResponse CommunicationReadConnectionResources() => Task.Run(() => CommunicationReadConnectionResourcesAsync()).GetAwaiter().GetResult();
+
+        /// <inheritdoc />
+        public async Task<CommunicationActiveConnectionsResponse> CommunicationReadActiveConnectionsAsync(CultureInfo language, CancellationToken cancellationToken = default)
+        {
+            if (language == null) throw new ArgumentNullException(nameof(language));
+            var request = _apiRequestFactory.GetCommunicationReadActiveConnectionsRequest(language);
+            var response = await SendPostRequestAsync(request, cancellationToken).ConfigureAwait(false);
+            return JsonConvert.DeserializeObject<CommunicationActiveConnectionsResponse>(response);
+        }
+
+        /// <inheritdoc />
+        public CommunicationActiveConnectionsResponse CommunicationReadActiveConnections(CultureInfo language) => Task.Run(() => CommunicationReadActiveConnectionsAsync(language)).GetAwaiter().GetResult();
+
+        /// <inheritdoc />
+        public async Task<ApiTicketIdResponse> ModulesUpdateFirmwareAsync(uint hwid, CancellationToken cancellationToken = default)
+        {
+            var request = _apiRequestFactory.GetModulesUpdateFirmwareRequest(hwid);
+            var response = await SendPostRequestAsync(request, cancellationToken).ConfigureAwait(false);
+            return JsonConvert.DeserializeObject<ApiTicketIdResponse>(response);
+        }
+
+        /// <inheritdoc />
+        public ApiTicketIdResponse ModulesUpdateFirmware(uint hwid) => Task.Run(() => ModulesUpdateFirmwareAsync(hwid)).GetAwaiter().GetResult();
+
         /// <summary>
         /// Send a Modules.Browse request
         /// </summary>

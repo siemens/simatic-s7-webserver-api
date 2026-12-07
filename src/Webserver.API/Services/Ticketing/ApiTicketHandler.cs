@@ -117,20 +117,17 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Ticketing
         {
             try
             {
-                if (File.Exists(filePath))
+                if (overwriteExistingFile)
                 {
-                    if (overwriteExistingFile)
-                    {
-                        File.Delete(filePath);
-                    }
-                    else
-                    {
-                        var exc = new IOException($"File at {filePath} already exists and {nameof(overwriteExistingFile)} was {overwriteExistingFile}!");
-                        Logger?.LogError(exc, $"In {nameof(HandleWriteFileAndCheckAsync)} -> ticket: {ticketId}!");
-                        throw exc;
-                    }
+                    File.Delete(filePath);
                 }
-                using (FileStream fs = File.Create(filePath))
+                else if (File.Exists(filePath))
+                {
+                    var exc = new IOException($"File at {filePath} already exists and {nameof(overwriteExistingFile)} was {overwriteExistingFile}!");
+                    Logger?.LogError(exc, $"In {nameof(HandleWriteFileAndCheckAsync)} -> ticket: {ticketId}!");
+                    throw exc;
+                }
+                using (FileStream fs = new FileStream(filePath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 {
                     fs.Write(content, 0, content.Length);
                 }

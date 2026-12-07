@@ -140,6 +140,50 @@ namespace Webserver.API.UnitTests
             Assert.That(closedTickets, Is.EqualTo(1));
         }
 
+#if NET6_0_OR_GREATER
+        [TestCase(false)]
+        [TestCase(true)]
+        public async Task DownloadAsync_DanglingFileSymlink_DoesNotWriteOutsideDestination(bool overwriteExistingFiles)
+        {
+            var linkPath = Path.Combine(directory, "data.txt");
+            var outsidePath = Path.Combine(Path.GetDirectoryName(directory), Guid.NewGuid().ToString("N") + ".txt");
+
+            try
+            {
+                try
+                {
+                    File.CreateSymbolicLink(linkPath, outsidePath);
+                }
+                catch (Exception exception) when (exception is UnauthorizedAccessException ||
+                    exception is IOException || exception is PlatformNotSupportedException)
+                {
+                    Assert.Ignore("The test environment does not permit creating symbolic links.");
+                }
+
+                var handler = CreateHandler();
+                if (overwriteExistingFiles)
+                {
+                    await handler.DownloadAsync(
+                        new ApiFileResource { Name = "data.txt", Type = ApiFileResourceType.File },
+                        directory, overwriteExistingFiles: true);
+                    Assert.That(File.ReadAllText(linkPath), Is.Empty);
+                }
+                else
+                {
+                    Assert.ThrowsAsync<IOException>(() => handler.DownloadAsync(
+                        new ApiFileResource { Name = "data.txt", Type = ApiFileResourceType.File }, directory));
+                }
+
+                Assert.That(File.Exists(outsidePath), Is.False, "A dangling symlink must not cause a write outside the destination.");
+            }
+            finally
+            {
+                File.Delete(linkPath);
+                File.Delete(outsidePath);
+            }
+        }
+#endif
+
         [Test]
         public void Download_File_WritesContentSynchronously()
         {

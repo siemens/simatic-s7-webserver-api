@@ -364,6 +364,14 @@ await requestHandler.PlcProgramWriteAsync(myBool, true);
 myBool.Value = (await requestHandler.PlcProgramReadAsync<bool>(myBool)).Result;
 Console.WriteLine(myBool.Value);
 ```
+To browse a full symbolic path and have the library populate the metadata-rich parent chain, use
+`PlcProgramBrowseByPathAsync` on `IApiPlcProgramHandler`. It sends one `PlcProgram.Browse` request per path prefix in a bulk
+operation and connects each returned item through `Parents` and `Children`. The path parser
+respects quoted names and array indices:
+```cs
+var plcProgramHandler = serviceFactory.GetPlcProgramHandler(requestHandler);
+var day = await plcProgramHandler.PlcProgramBrowseByPathAsync("\"DataTypes\".\"DTL\".\"DAY\"");
+```
 
 ## Modules
 The Modules.* methods of the plc provide access to various data.

@@ -4,6 +4,7 @@
 using Microsoft.Extensions.Logging;
 using Newtonsoft.Json.Linq;
 using Siemens.Simatic.S7.Webserver.API.Enums;
+using Siemens.Simatic.S7.Webserver.API.Exceptions;
 using Siemens.Simatic.S7.Webserver.API.Models;
 using Siemens.Simatic.S7.Webserver.API.Models.Requests;
 using Siemens.Simatic.S7.Webserver.API.Models.Responses;
@@ -200,6 +201,218 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.PlcProgram
         /// <returns>The Struct containing the Children with their according Values</returns>
         public ApiBulkResponse PlcProgramWriteStructByChildValues(ApiPlcProgramData structToWrite, ApiPlcDataRepresentation childrenWriteMode = ApiPlcDataRepresentation.Simple)
             => Task.Run(() => PlcProgramWriteStructByChildValuesAsync(structToWrite, childrenWriteMode)).GetAwaiter().GetResult();
+
+        /// <summary>
+        /// Browses every prefix of a fully qualified PLC symbolic path using a bulk request and connects the returned data.
+        /// </summary>
+        /// <param name="path">Fully qualified PLC symbolic path.</param>
+        /// <param name="cancellationToken">Token used to cancel the browse operation.</param>
+        /// <returns>The final path item with its parent and child links populated.</returns>
+        public async Task<ApiPlcProgramData> PlcProgramBrowseByPathAsync(string path, CancellationToken cancellationToken = default)
+        {
+            var pathSegments = SplitPath(path);
+            var prefixes = new List<string>();
+            var requests = new List<IApiRequest>();
+            var requestsByPrefix = new Dictionary<string, IApiRequest>();
+            var currentPrefix = string.Empty;
+
+            foreach (var pathSegment in pathSegments)
+            {
+                currentPrefix = currentPrefix.Length == 0 ? pathSegment : currentPrefix + "." + pathSegment;
+                prefixes.Add(currentPrefix);
+
+                var request = _requestFactory.GetApiPlcProgramBrowseRequest(ApiPlcProgramBrowseMode.Var, currentPrefix);
+                requests.Add(request);
+                requestsByPrefix.Add(currentPrefix, request);
+            }
+
+            requests = _requestFactory.GetApiBulkRequestWithUniqueIds(requests).ToList();
+            var bulkResponse = await _apiRequestHandler.ApiBulkAsync(requests, cancellationToken).ConfigureAwait(false);
+            var responsesById = bulkResponse.SuccessfulResponses.ToDictionary(response => response.Id);
+            var parents = new List<ApiPlcProgramData>();
+
+            foreach (var prefix in prefixes)
+            {
+                var request = requestsByPrefix[prefix];
+                if (!responsesById.TryGetValue(request.Id, out var browseResponse))
+                {
+                    throw new ApiInvalidResponseException($"PlcProgram.Browse did not return a response for path '{prefix}'.");
+                }
+
+                var resultToken = browseResponse.Result as JToken ?? JToken.FromObject(browseResponse.Result);
+                if (resultToken.Type != JTokenType.Array)
+                {
+                    throw new ApiInvalidResponseException($"PlcProgram.Browse returned an invalid result for path '{prefix}'.");
+                }
+
+                var result = resultToken.ToObject<List<ApiPlcProgramData>>();
+                if (result == null || result.Count != 1 || string.IsNullOrEmpty(result[0].Name))
+                {
+                    throw new ApiInvalidResponseException($"PlcProgram.Browse returned an unexpected number of items for path '{prefix}'.");
+                }
+
+                var currentNode = SelectArrayElement(result[0], pathSegments[parents.Count]);
+                currentNode.Parents = new List<ApiPlcProgramData>(parents);
+                currentNode.Children = currentNode.Children ?? new List<ApiPlcProgramData>();
+
+                if (parents.Count != 0)
+                {
+                    var parent = parents[parents.Count - 1];
+                    parent.Children = parent.Children ?? new List<ApiPlcProgramData>();
+                    parent.Children.Add(currentNode);
+                }
+
+                parents.Add(currentNode);
+            }
+
+            return parents[parents.Count - 1];
+        }
+
+        /// <summary>
+        /// Synchronously browses every prefix of a fully qualified PLC symbolic path.
+        /// </summary>
+        /// <param name="path">Fully qualified PLC symbolic path.</param>
+        /// <returns>The final path item with its parent and child links populated.</returns>
+        public ApiPlcProgramData PlcProgramBrowseByPath(string path)
+            => Task.Run(() => PlcProgramBrowseByPathAsync(path)).GetAwaiter().GetResult();
+
+        private static List<string> SplitPath(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                throw new ArgumentException("A PLC symbolic path is required.", nameof(path));
+            }
+
+            var segments = new List<string>();
+            var inQuotedName = false;
+            var bracketDepth = 0;
+            var segmentStart = 0;
+
+            for (var index = 0; index < path.Length; index++)
+            {
+                var character = path[index];
+                if (character == '"')
+                {
+                    if (inQuotedName && index + 1 < path.Length && path[index + 1] == '"')
+                    {
+                        index++;
+                        continue;
+                    }
+
+                    inQuotedName = !inQuotedName;
+                    continue;
+                }
+
+                if (inQuotedName)
+                {
+                    continue;
+                }
+
+                if (character == '[')
+                {
+                    bracketDepth++;
+                }
+                else if (character == ']')
+                {
+                    if (bracketDepth == 0)
+                    {
+                        throw new ArgumentException("The PLC symbolic path contains an unmatched array index.", nameof(path));
+                    }
+                    bracketDepth--;
+                }
+                else if (character == '.' && bracketDepth == 0)
+                {
+                    AddPathSegment(path, segmentStart, index, segments);
+                    segmentStart = index + 1;
+                }
+            }
+
+            if (inQuotedName || bracketDepth != 0)
+            {
+                throw new ArgumentException("The PLC symbolic path contains an unterminated quoted name or array index.", nameof(path));
+            }
+
+            AddPathSegment(path, segmentStart, path.Length, segments);
+            return segments;
+        }
+
+        private static void AddPathSegment(string path, int start, int end, List<string> segments)
+        {
+            var segment = path.Substring(start, end - start);
+            if (string.IsNullOrWhiteSpace(segment))
+            {
+                throw new ArgumentException("The PLC symbolic path contains an empty segment.", nameof(path));
+            }
+
+            segments.Add(segment);
+        }
+
+        private static ApiPlcProgramData SelectArrayElement(ApiPlcProgramData data, string pathSegment)
+        {
+            var arrayIndexSuffix = GetArrayIndexSuffix(pathSegment);
+            if (arrayIndexSuffix == null)
+            {
+                return data;
+            }
+
+            var arrayElementName = data.Name + arrayIndexSuffix;
+            var arrayElement = data.ArrayElements?.FirstOrDefault(element => element.Name == arrayElementName);
+            if (arrayElement != null)
+            {
+                return arrayElement;
+            }
+
+            if (data.Name.EndsWith(arrayIndexSuffix, StringComparison.Ordinal))
+            {
+                data.IsArrayElement = true;
+                return data;
+            }
+
+            if (data.Array_dimensions != null && data.Array_dimensions.Count != 0)
+            {
+                throw new ApiInvalidResponseException($"PlcProgram.Browse did not return array element '{arrayElementName}'.");
+            }
+
+            data.Name += arrayIndexSuffix;
+            data.IsArrayElement = true;
+            return data;
+        }
+
+        private static string GetArrayIndexSuffix(string pathSegment)
+        {
+            var inQuotedName = false;
+            var bracketStart = -1;
+
+            for (var index = 0; index < pathSegment.Length; index++)
+            {
+                var character = pathSegment[index];
+                if (character == '"')
+                {
+                    if (inQuotedName && index + 1 < pathSegment.Length && pathSegment[index + 1] == '"')
+                    {
+                        index++;
+                        continue;
+                    }
+
+                    inQuotedName = !inQuotedName;
+                    continue;
+                }
+
+                if (inQuotedName)
+                {
+                    continue;
+                }
+
+                if (character == '[' && bracketStart == -1)
+                {
+                    bracketStart = index;
+                }
+            }
+
+            return bracketStart >= 0 && pathSegment[pathSegment.Length - 1] == ']'
+                ? pathSegment.Substring(bracketStart)
+                : null;
+        }
 
         /// <summary>
         /// Recursively Browse through everything 'underneath' the given block / Structure / block element

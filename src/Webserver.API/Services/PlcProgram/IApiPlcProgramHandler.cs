@@ -73,5 +73,20 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.PlcProgram
         /// </summary>
         /// <param name="rootNodeForRecursiveBrowse">The </param>
         void RecursivePlcProgramBrowse(ApiPlcProgramData rootNodeForRecursiveBrowse);
+
+        /// <summary>
+        /// Browses each prefix of the path and returns the final item with its metadata-rich ancestors.
+        /// </summary>
+        /// <param name="path">Fully qualified PLC symbolic path, such as <c>"DataTypes"."DTL"."DAY"</c>.</param>
+        /// <param name="cancellationToken">Token used to cancel the browse operation.</param>
+        /// <returns>The final path item with its parent and child links populated.</returns>
+        Task<ApiPlcProgramData> PlcProgramBrowseByPathAsync(string path, CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Synchronously browses each prefix of the path and returns the final item with its metadata-rich ancestors.
+        /// </summary>
+        /// <param name="path">Fully qualified PLC symbolic path, such as <c>"DataTypes"."DTL"."DAY"</c>.</param>
+        /// <returns>The final path item with its parent and child links populated.</returns>
+        ApiPlcProgramData PlcProgramBrowseByPath(string path);
     }
 }

@@ -57,7 +57,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.DiagnosticBuffer
             ApiDiagnosticBuffer initial = null;
             if (!ToBeRequested.HasValue)
             {
-                initial = await BrowseAsync(language, 1, filters, cancellationToken);
+                initial = await BrowseAsync(language, 1, filters, cancellationToken).ConfigureAwait(false);
                 ToBeRequested = initial.Count_Max;
                 if (initial.Count_Current == 1 && initial.Entries.Count == 1)
                 {
@@ -65,7 +65,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.DiagnosticBuffer
                 }
             }
 
-            var complete = await BrowseAsync(language, (uint)ToBeRequested.Value, filters, cancellationToken);
+            var complete = await BrowseAsync(language, (uint)ToBeRequested.Value, filters, cancellationToken).ConfigureAwait(false);
             if (complete.Entries.Count == complete.Count_Current)
             {
                 return complete;
@@ -75,7 +75,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.DiagnosticBuffer
             if (complete.Count_Current < complete.Count_Max &&
                 complete.Entries.Count > 0 && complete.Entries[0].Timestamp != default)
             {
-                var recent = await BrowseAsync(language, (uint)missingCount + 1, filters, cancellationToken);
+                var recent = await BrowseAsync(language, (uint)missingCount + 1, filters, cancellationToken).ConfigureAwait(false);
                 if (recent.Entries.Count == missingCount + 1 &&
                     recent.Entries[missingCount].Equals(complete.Entries[0]) &&
                     recent.Count_Current == complete.Entries.Count + missingCount)
@@ -86,7 +86,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.DiagnosticBuffer
                 }
             }
 
-            var fallback = await BrowseAsync(language, (uint)ToBeRequested.Value, filters, cancellationToken);
+            var fallback = await BrowseAsync(language, (uint)ToBeRequested.Value, filters, cancellationToken).ConfigureAwait(false);
             if (fallback.Entries.Count != fallback.Count_Current)
             {
                 _logger?.LogWarning("DiagnosticBuffer.Browse fallback returned {ReturnedCount} entries out of {CurrentCount}.",
@@ -98,7 +98,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.DiagnosticBuffer
         private async Task<ApiDiagnosticBuffer> BrowseAsync(CultureInfo language, uint count,
             ApiDiagnosticBuffer_RequestFilters filters, CancellationToken cancellationToken)
         {
-            var response = await _apiRequestHandler.ApiDiagnosticBufferBrowseAsync(language, count, filters, cancellationToken);
+            var response = await _apiRequestHandler.ApiDiagnosticBufferBrowseAsync(language, count, filters, cancellationToken).ConfigureAwait(false);
             var result = response?.Result ?? throw new InvalidOperationException("DiagnosticBuffer.Browse returned no result.");
             if (result.Count_Current < 0 || result.Count_Max < result.Count_Current)
             {
@@ -128,6 +128,6 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.DiagnosticBuffer
         /// <param name="filters">Optional attributes filter for diagnostic buffer entries.</param>
         /// <returns>The diagnostic buffer; compare the entry count with <c>count_current</c> to detect a short fallback response.</returns>
         public ApiDiagnosticBuffer RetrieveAll(CultureInfo language, ApiDiagnosticBuffer_RequestFilters filters = null)
-            => RetrieveAllAsync(language, filters).GetAwaiter().GetResult();
+            => Task.Run(() => RetrieveAllAsync(language, filters)).GetAwaiter().GetResult();
     }
 }

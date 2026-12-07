@@ -48,7 +48,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.PlcProgram
         /// <returns>ApiResultResponse of List of ApiPlcProgramData containing the children of the given var</returns>
         public async Task<ApiPlcProgramBrowseResponse> PlcProgramBrowseSetChildrenAndParentsAsync(ApiPlcProgramBrowseMode plcProgramBrowseMode, ApiPlcProgramData var, CancellationToken cancellationToken = default)
         {
-            var response = await _apiRequestHandler.PlcProgramBrowseAsync(plcProgramBrowseMode, var, cancellationToken);
+            var response = await _apiRequestHandler.PlcProgramBrowseAsync(plcProgramBrowseMode, var, cancellationToken).ConfigureAwait(false);
             if (plcProgramBrowseMode == ApiPlcProgramBrowseMode.Children)
             {
                 response.Result.ForEach(el =>
@@ -86,7 +86,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.PlcProgram
         /// <param name="var">the db/structure of which the children should be browsed</param>
         /// <returns>ApiResultResponse of List of ApiPlcProgramData containing the children of the given var</returns>
         public ApiPlcProgramBrowseResponse PlcProgramBrowseSetChildrenAndParents(ApiPlcProgramBrowseMode plcProgramBrowseMode, ApiPlcProgramData var)
-        => PlcProgramBrowseSetChildrenAndParentsAsync(plcProgramBrowseMode, var).GetAwaiter().GetResult();
+        => Task.Run(() => PlcProgramBrowseSetChildrenAndParentsAsync(plcProgramBrowseMode, var)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Method to comfortably read all Children of a struct using a Bulk Request
@@ -104,14 +104,14 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.PlcProgram
             toReturn.Parents = new List<ApiPlcProgramData>(structToRead.Parents);
             if (toReturn.Children == null || toReturn.Children.Count == 0)
             {
-                await PlcProgramBrowseSetChildrenAndParentsAsync(ApiPlcProgramBrowseMode.Children, toReturn, cancellationToken);
+                await PlcProgramBrowseSetChildrenAndParentsAsync(ApiPlcProgramBrowseMode.Children, toReturn, cancellationToken).ConfigureAwait(false);
             }
             List<IApiRequest> requests = new List<IApiRequest>();
             foreach (var child in toReturn.Children)
             {
                 if (!child.Datatype.IsSupportedByPlcProgramReadOrWrite())
                 {
-                    await PlcProgramReadStructByChildValuesAsync(child, childrenReadMode, cancellationToken);
+                    await PlcProgramReadStructByChildValuesAsync(child, childrenReadMode, cancellationToken).ConfigureAwait(false);
                 }
                 else if (child.ArrayElements != null && child.ArrayElements.Count != 0)
                 {
@@ -119,7 +119,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.PlcProgram
                     {
                         if (!child.Datatype.IsSupportedByPlcProgramReadOrWrite())
                         {
-                            await PlcProgramReadStructByChildValuesAsync(arrayElement, childrenReadMode, cancellationToken);
+                            await PlcProgramReadStructByChildValuesAsync(arrayElement, childrenReadMode, cancellationToken).ConfigureAwait(false);
                         }
                         else
                         {
@@ -145,7 +145,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.PlcProgram
             requests = _requestFactory.GetApiBulkRequestWithUniqueIds(requests).ToList();
             if (requests.Count > 0)
             {
-                var childvalues = await _apiRequestHandler.ApiBulkAsync(requests, cancellationToken);
+                var childvalues = await _apiRequestHandler.ApiBulkAsync(requests, cancellationToken).ConfigureAwait(false);
                 foreach (var childval in childvalues.SuccessfulResponses)
                 {
                     var accordingRequest = requests.First(el => el.Id == childval.Id);
@@ -167,7 +167,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.PlcProgram
         /// <param name="childrenReadMode">Mode in which the child values should be read - defaults to simple (easy user handling)</param>
         /// <returns>The Struct containing the Children with their according Values</returns>
         public ApiPlcProgramData PlcProgramReadStructByChildValues(ApiPlcProgramData structToRead, ApiPlcDataRepresentation childrenReadMode = ApiPlcDataRepresentation.Simple)
-            => PlcProgramReadStructByChildValuesAsync(structToRead, childrenReadMode).GetAwaiter().GetResult();
+            => Task.Run(() => PlcProgramReadStructByChildValuesAsync(structToRead, childrenReadMode)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Method to comfortably write all Children of a struct using a Bulk Request
@@ -189,7 +189,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.PlcProgram
                 requests.Add(_requestFactory.GetApiPlcProgramWriteRequest(child.GetVarNameForMethods(), child.Value, childrenWriteMode));
             }
             requests = _requestFactory.GetApiBulkRequestWithUniqueIds(requests).ToList();
-            return await _apiRequestHandler.ApiBulkAsync(requests, cancellationToken);
+            return await _apiRequestHandler.ApiBulkAsync(requests, cancellationToken).ConfigureAwait(false);
         }
 
         /// <summary>
@@ -199,7 +199,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.PlcProgram
         /// <param name="childrenWriteMode">Mode in which the child values should be written - defaults to simple (easy user handling)</param>
         /// <returns>The Struct containing the Children with their according Values</returns>
         public ApiBulkResponse PlcProgramWriteStructByChildValues(ApiPlcProgramData structToWrite, ApiPlcDataRepresentation childrenWriteMode = ApiPlcDataRepresentation.Simple)
-            => PlcProgramWriteStructByChildValuesAsync(structToWrite, childrenWriteMode).GetAwaiter().GetResult();
+            => Task.Run(() => PlcProgramWriteStructByChildValuesAsync(structToWrite, childrenWriteMode)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Recursively Browse through everything 'underneath' the given block / Structure / block element
@@ -214,7 +214,9 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.PlcProgram
             }
             if (rootNodeForRecursiveBrowse.Has_children ?? false)
             {
-                var items = (PlcProgramBrowseSetChildrenAndParents(ApiPlcProgramBrowseMode.Children, rootNodeForRecursiveBrowse)).Result;
+                var response = await PlcProgramBrowseSetChildrenAndParentsAsync(
+                    ApiPlcProgramBrowseMode.Children, rootNodeForRecursiveBrowse).ConfigureAwait(false);
+                var items = response.Result;
                 foreach (var item in items)
                 {
                     switch (item.Datatype)
@@ -233,7 +235,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.PlcProgram
                                 requests = _requestFactory.GetApiBulkRequestWithUniqueIds(requests).ToList();
                                 if (requests.Count > 0)
                                 {
-                                    var childvalues = await _apiRequestHandler.ApiBulkAsync(requests, cancellationToken);
+                                    var childvalues = await _apiRequestHandler.ApiBulkAsync(requests, cancellationToken).ConfigureAwait(false);
                                     foreach (var childval in childvalues.SuccessfulResponses) // as IEnumerable<ApiPlcProgramBrowseResponse>
                                     {
                                         var accordingObjects = (childval.Result as JArray).ToObject<List<ApiPlcProgramData>>();
@@ -265,7 +267,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.PlcProgram
                             }
                             else
                             {
-                                await RecursivePlcProgramBrowseAsync(item);
+                                await RecursivePlcProgramBrowseAsync(item).ConfigureAwait(false);
                             }
                             break;
                         default:
@@ -281,6 +283,6 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.PlcProgram
         /// </summary>
         /// <param name="rootNodeForRecursiveBrowse">The </param>
         public void RecursivePlcProgramBrowse(ApiPlcProgramData rootNodeForRecursiveBrowse)
-            => RecursivePlcProgramBrowseAsync(rootNodeForRecursiveBrowse).GetAwaiter().GetResult();
+            => Task.Run(() => RecursivePlcProgramBrowseAsync(rootNodeForRecursiveBrowse)).GetAwaiter().GetResult();
     }
 }

@@ -71,6 +71,12 @@ The Functionalities come together in the [ApiHttpClientRequestHandler](#apihttpc
 
 Further examples of usage are also provided in the UnitTests of the component.
 
+Synchronous convenience methods run their asynchronous operation on the thread pool and block
+until it completes. Prefer the async methods in UI and other asynchronous code. Library
+continuations and callbacks may run outside the caller's synchronization context; callbacks
+that access UI state must marshal to the UI thread (for example, using `Progress<T>` created
+on that thread).
+
 ## Dependencies
 Package Name | Nuget Package URL | Project URL(s)
 ------------------|------------------|------------------

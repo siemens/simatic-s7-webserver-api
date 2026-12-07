@@ -63,5 +63,17 @@ namespace Siemens.Simatic.S7.Webserver.API.Enums
         [JsonProperty("DataLogs.DownloadAndClear")]
         [EnumMember(Value = "DataLogs.DownloadAndClear")]
         DataLogs_DownloadAndClear = 8,
+        /// <summary>
+        /// For Api: Modules.UpdateFirmware
+        /// </summary>
+        [JsonProperty("Modules.UpdateFirmware")]
+        [EnumMember(Value = "Modules.UpdateFirmware")]
+        Modules_UpdateFirmware = 9,
+        /// <summary>
+        /// For Api: Modules.DownloadServiceData
+        /// </summary>
+        [JsonProperty("Modules.DownloadServiceData")]
+        [EnumMember(Value = "Modules.DownloadServiceData")]
+        Modules_DownloadServiceData = 10,
     }
 }

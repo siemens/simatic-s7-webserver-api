@@ -2564,6 +2564,27 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <returns>CommunicationProtocolResourcesResponse containing protocol resource information</returns>
         CommunicationProtocolResourcesResponse CommunicationReadProtocolResources();
 
+        /// <summary>Read the CPU DNS client settings.</summary>
+        Task<CommunicationDnsClientSettingsResponse> CommunicationReadDnsClientSettingsAsync(CancellationToken cancellationToken = default);
+        /// <summary>Read the CPU DNS client settings.</summary>
+        CommunicationDnsClientSettingsResponse CommunicationReadDnsClientSettings();
+        /// <summary>Read the settings for an interface hardware identifier.</summary>
+        Task<CommunicationInterfaceSettingsResponse> CommunicationReadInterfaceSettingsAsync(uint hwid, CancellationToken cancellationToken = default);
+        /// <summary>Read the settings for an interface hardware identifier.</summary>
+        CommunicationInterfaceSettingsResponse CommunicationReadInterfaceSettings(uint hwid);
+        /// <summary>Read the CPU connection resource usage.</summary>
+        Task<CommunicationConnectionResourcesResponse> CommunicationReadConnectionResourcesAsync(CancellationToken cancellationToken = default);
+        /// <summary>Read the CPU connection resource usage.</summary>
+        CommunicationConnectionResourcesResponse CommunicationReadConnectionResources();
+        /// <summary>Read active connections in the requested language.</summary>
+        Task<CommunicationActiveConnectionsResponse> CommunicationReadActiveConnectionsAsync(CultureInfo language, CancellationToken cancellationToken = default);
+        /// <summary>Read active connections in the requested language.</summary>
+        CommunicationActiveConnectionsResponse CommunicationReadActiveConnections(CultureInfo language);
+        /// <summary>Initiate a firmware update and obtain an upload ticket.</summary>
+        Task<ApiTicketIdResponse> ModulesUpdateFirmwareAsync(uint hwid, CancellationToken cancellationToken = default);
+        /// <summary>Initiate a firmware update and obtain an upload ticket.</summary>
+        ApiTicketIdResponse ModulesUpdateFirmware(uint hwid);
+
         /// <summary>
         /// Send a Modules.Browse request
         /// </summary>

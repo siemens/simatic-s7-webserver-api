@@ -1,6 +1,8 @@
 ﻿// Copyright (c) 2026, Siemens AG
 //
 // SPDX-License-Identifier: MIT
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using Siemens.Simatic.S7.Webserver.API.Enums;
 using Siemens.Simatic.S7.Webserver.API.Models;
@@ -17,6 +19,121 @@ namespace Webserver.API.UnitTests
 {
     public class ModelTests : Base
     {
+        private static readonly Type[] CommunicationModelTypes =
+        {
+            typeof(CommunicationDnsClientSettings), typeof(CommunicationDnsName), typeof(CommunicationDnsServers),
+            typeof(CommunicationDnsAddress), typeof(CommunicationInterfaceSettings), typeof(CommunicationEthernetSettings),
+            typeof(CommunicationStationName), typeof(CommunicationDhcpSettings), typeof(CommunicationDhcpV6Settings),
+            typeof(CommunicationEthernetPort), typeof(CommunicationInterfaceAddress), typeof(CommunicationEthernetSystemSettings),
+            typeof(CommunicationSystemAddress), typeof(CommunicationConnectionResources), typeof(CommunicationConnectionProtocol),
+            typeof(CommunicationActiveConnections), typeof(CommunicationActiveConnection), typeof(CommunicationConnectionGateway),
+            typeof(CommunicationConnectionAddresses), typeof(CommunicationLocalAddress), typeof(CommunicationRemoteAddress),
+            typeof(CommunicationConnectionError), typeof(CommunicationConnectionStatistics)
+        };
+
+        private static object CommunicationModelValue(Type type)
+        {
+            if (type == typeof(string)) return "value";
+            if (type == typeof(bool)) return true;
+            if (type == typeof(uint) || type == typeof(uint?)) return (uint)1;
+            if (type == typeof(ulong)) return (ulong)1;
+            if (type.IsArray)
+            {
+                var array = Array.CreateInstance(type.GetElementType(), 2);
+                array.SetValue(CommunicationModelValue(type.GetElementType()), 0);
+                array.SetValue(CommunicationModelValue(type.GetElementType()), 1);
+                return array;
+            }
+
+            var value = Activator.CreateInstance(type);
+            foreach (var property in type.GetProperties())
+                property.SetValue(value, CommunicationModelValue(property.PropertyType));
+            return value;
+        }
+
+        [TestCaseSource(nameof(CommunicationModelTypes))]
+        public void CommunicationModels_CompareAllPropertiesAndHashConsistently(Type type)
+        {
+            var value = CommunicationModelValue(type);
+            var json = JsonConvert.SerializeObject(value);
+            var copy = JsonConvert.DeserializeObject(json, type);
+            var empty = Activator.CreateInstance(type);
+            var emptyCopy = Activator.CreateInstance(type);
+
+            Assert.That(copy, Is.Not.Null);
+            Assert.That(value, Is.Not.Null);
+            Assert.That(empty, Is.Not.Null);
+            Assert.Multiple(() =>
+            {
+                Assert.That(value.Equals(copy), Is.True, type.Name);
+                Assert.That(copy.Equals(value), Is.True, type.Name);
+                Assert.That(value.GetHashCode(), Is.EqualTo(copy.GetHashCode()), type.Name);
+                Assert.That(empty.Equals(emptyCopy), Is.True, type.Name);
+                Assert.That(empty.GetHashCode(), Is.EqualTo(emptyCopy.GetHashCode()), type.Name);
+                Assert.That(value.Equals(null), Is.False, type.Name);
+                Assert.That(value.Equals(new object()), Is.False, type.Name);
+                Assert.That(JToken.DeepEquals(JToken.Parse(value.ToString()), JToken.Parse(json)), Is.True, type.Name);
+            });
+
+            foreach (var property in type.GetProperties())
+            {
+                var different = JsonConvert.DeserializeObject(json, type);
+                var propertyType = property.PropertyType;
+                object replacement = null;
+                if (propertyType == typeof(bool)) replacement = false;
+                else if (propertyType == typeof(uint)) replacement = (uint)2;
+                else if (propertyType == typeof(ulong)) replacement = (ulong)2;
+                property.SetValue(different, replacement);
+                Assert.That(value.Equals(different), Is.False, $"{type.Name}.{property.Name}");
+                Assert.That(different.Equals(value), Is.False, $"{type.Name}.{property.Name}");
+            }
+        }
+
+        [Test]
+        public void CommunicationAddresses_SequencesAndDerivedTypes_CompareSymmetrically()
+        {
+            var first = new CommunicationLocalAddress { Address = new uint[] { 1, 2 }, Tsap = null, Port = 10 };
+            var same = new CommunicationLocalAddress { Address = new uint[] { 1, 2 }, Tsap = null, Port = 10 };
+            var reversed = new CommunicationLocalAddress { Address = new uint[] { 2, 1 }, Tsap = null, Port = 10 };
+            var empty = new CommunicationLocalAddress { Address = new uint[] { 1, 2 }, Tsap = Array.Empty<uint>(), Port = 10 };
+            var remote = new CommunicationRemoteAddress { Address = new uint[] { 1, 2 }, Tsap = null, Port = 10, Type = "ipv4" };
+            var otherRemote = new CommunicationRemoteAddress { Address = new uint[] { 1, 2 }, Tsap = null, Port = 10, Type = "ipv6" };
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(first.Equals(same), Is.True);
+                Assert.That(first.GetHashCode(), Is.EqualTo(same.GetHashCode()));
+                Assert.That(first.Equals(reversed), Is.False);
+                Assert.That(first.Equals(empty), Is.False);
+                Assert.That(first.Equals(remote), Is.False);
+                Assert.That(remote.Equals(first), Is.False);
+                Assert.That(remote.Equals(otherRemote), Is.False);
+            });
+        }
+
+        [Test]
+        public void CommunicationDnsServers_NullElementsAndNestedValues_CompareBySequence()
+        {
+            var first = new CommunicationDnsServers
+            {
+                Addresses = new[] { null, new CommunicationDnsAddress { Type = "ipv4", Address = new uint[] { 192, 168, 0, 1 } } }
+            };
+            var same = new CommunicationDnsServers
+            {
+                Addresses = new[] { null, new CommunicationDnsAddress { Type = "ipv4", Address = new uint[] { 192, 168, 0, 1 } } }
+            };
+            var different = new CommunicationDnsServers
+            {
+                Addresses = new[] { null, new CommunicationDnsAddress { Type = "ipv4", Address = new uint[] { 192, 168, 0, 2 } } }
+            };
+            Assert.Multiple(() =>
+            {
+                Assert.That(first.Equals(same), Is.True);
+                Assert.That(first.GetHashCode(), Is.EqualTo(same.GetHashCode()));
+                Assert.That(first.Equals(different), Is.False);
+            });
+        }
+
         [Test]
         public void ApiWebAppResource_NullEqualAndSequenceEqual_AsExpected()
         {

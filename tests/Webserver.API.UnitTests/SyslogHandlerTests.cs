@@ -39,7 +39,7 @@ namespace Webserver.API.UnitTests
         {
             using (var s = new Session(this, Ring((uint)size, size, 0)))
             {
-                var result = await s.Handler.RetrieveAllAsync();
+                var result = await s.Handler.RetrieveAllAvailableAsync();
                 Assert.That(result.Entries.Select(e => e.Raw),
                     Is.EqualTo(Enumerable.Range(0, size).Select(i => "entry-" + (size - i))));
                 Assert.That(result.Count_Total, Is.EqualTo(size));
@@ -61,7 +61,7 @@ namespace Webserver.API.UnitTests
                 return r;
             }))
             {
-                var result = await s.Handler.RetrieveAllAsync();
+                var result = await s.Handler.RetrieveAllAvailableAsync();
                 Assert.That(result.Entries.Select(e => e.Raw), Is.EqualTo(
                     Enumerable.Range(81, 20).Reverse().Select(id => "entry-" + id)));
                 Assert.That(result.Count_Total, Is.EqualTo(100));
@@ -80,7 +80,7 @@ namespace Webserver.API.UnitTests
             using (var s = new Session(this, (p, ct) =>
                 (++calls == 1 ? initial : updated)(p, ct)))
             {
-                var result = await s.Handler.RetrieveAllAsync();
+                var result = await s.Handler.RetrieveAllAvailableAsync();
                 Assert.That(result.Entries.Select(e => e.Raw), Is.EqualTo(
                     Enumerable.Range(21, 22).Reverse().Select(id => "entry-" + id)));
                 Assert.That(result.Count_Total, Is.EqualTo(42));
@@ -96,7 +96,7 @@ namespace Webserver.API.UnitTests
             // Oldest 20 events were overwritten; some/all were already saved to a server.
             using (var s = new Session(this, Ring(123, 103, lost)))
             {
-                var result = await s.Handler.RetrieveAllAsync();
+                var result = await s.Handler.RetrieveAllAvailableAsync();
                 Assert.That(result.Entries.Select(e => e.Raw), Is.EqualTo(
                     Enumerable.Range(21, 103).Reverse().Select(id => "entry-" + id)));
                 Assert.That(result.Count_Total, Is.EqualTo(123));
@@ -111,7 +111,7 @@ namespace Webserver.API.UnitTests
         {
             using (var s = new Session(this, Ring(100, 53, 47)))
             {
-                var result = await s.Handler.RetrieveAllAsync();
+                var result = await s.Handler.RetrieveAllAvailableAsync();
                 Assert.That(result.Entries.Select(e => e.Raw),
                     Is.EqualTo(Enumerable.Range(48, 53).Reverse().Select(id => "entry-" + id)));
                 Assert.That(result.Count_Total, Is.EqualTo(100));
@@ -128,7 +128,7 @@ namespace Webserver.API.UnitTests
         {
             using (var s = new Session(this, Ring(53, 53, 0, pageLimit)))
             {
-                var result = await s.Handler.RetrieveAllAsync();
+                var result = await s.Handler.RetrieveAllAvailableAsync();
                 Assert.That(result.Entries.Select(e => e.Raw),
                     Is.EqualTo(Enumerable.Range(1, 53).Reverse().Select(id => "entry-" + id)));
                 Assert.That(s.Requests.Skip(1).All(p => (uint)p["first"] > 1), Is.True);
@@ -142,7 +142,7 @@ namespace Webserver.API.UnitTests
         {
             using (var s = new Session(this, Ring(total, 53, lost)))
             {
-                var result = await s.Handler.RetrieveAllAsync();
+                var result = await s.Handler.RetrieveAllAvailableAsync();
                 Assert.That(result.Entries.Select(e => e.Raw), Is.EqualTo(
                     Enumerable.Range(0, 53).Select(index => "entry-" + (total - (uint)index))));
                 Assert.That(result.Count_Total, Is.EqualTo(total));
@@ -158,7 +158,7 @@ namespace Webserver.API.UnitTests
         {
             using (var s = new Session(this, Ring(total, 53, total - 53)))
             {
-                var result = await s.Handler.RetrieveAllAsync();
+                var result = await s.Handler.RetrieveAllAvailableAsync();
                 Assert.That(result.Entries.Count, Is.EqualTo(53));
                 Assert.That(result.Entries.First().Raw, Is.EqualTo("entry-" + total));
                 Assert.That(result.Entries.Last().Raw, Is.EqualTo("entry-" + (total - 52)));
@@ -173,7 +173,7 @@ namespace Webserver.API.UnitTests
         {
             using (var s = new Session(this, Ring(100, 43, 57, raw: id => "same event")))
             {
-                var result = await s.Handler.RetrieveAllAsync();
+                var result = await s.Handler.RetrieveAllAvailableAsync();
                 Assert.That(result.Entries.Count, Is.EqualTo(43));
                 Assert.That(result.Entries.All(e => e.Raw == "same event"), Is.True);
             }
@@ -186,7 +186,7 @@ namespace Webserver.API.UnitTests
         {
             using (var s = new Session(this, Ring(total, 0, total)))
             {
-                var result = await s.Handler.RetrieveAllAsync();
+                var result = await s.Handler.RetrieveAllAvailableAsync();
                 Assert.That(result.Entries, Is.Empty);
                 Assert.That(result.Count_Total, Is.EqualTo(total));
                 Assert.That(result.Count_Lost, Is.EqualTo(total));
@@ -200,7 +200,7 @@ namespace Webserver.API.UnitTests
             using (var s = new Session(this, (p, ct) =>
                 Task.FromResult(Response(100, 0, Enumerable.Empty<string>()))))
             {
-                var ex = Assert.ThrowsAsync<InvalidOperationException>(() => s.Handler.RetrieveAllAsync());
+                var ex = Assert.ThrowsAsync<InvalidOperationException>(() => s.Handler.RetrieveAllAvailableAsync());
                 Assert.That(ex.Message, Does.Contain("no progress"));
                 Assert.That(s.Requests.Count, Is.EqualTo(1));
             }
@@ -212,7 +212,7 @@ namespace Webserver.API.UnitTests
         {
             using (var s = new Session(this, Ring(1, 1, 0, pageLimit)))
             {
-                var result = await s.Handler.RetrieveAllAsync();
+                var result = await s.Handler.RetrieveAllAvailableAsync();
                 Assert.That(result.Entries.Select(e => e.Raw), Is.EqualTo(new[] { "entry-1" }));
                 Assert.That(s.Requests.Count, Is.EqualTo(1));
                 Assert.That(s.Requests[0]["first"], Is.Null);
@@ -226,7 +226,7 @@ namespace Webserver.API.UnitTests
         {
             using (var s = new Session(this, Ring(50, 43, 7)))
             {
-                await s.Handler.RetrieveAllAsync(redundancyId);
+                await s.Handler.RetrieveAllAvailableAsync(redundancyId);
                 foreach (var p in s.Requests)
                 {
                     if (redundancyId == ApiPlcRedundancyId.StandardPLC)
@@ -249,7 +249,7 @@ namespace Webserver.API.UnitTests
             using (var s = new Session(this, async (p, ct) =>
                 await (++calls == 1 ? initial : updated)(p, ct)))
             {
-                var result = await s.Handler.RetrieveAllAsync();
+                var result = await s.Handler.RetrieveAllAvailableAsync();
                 Assert.That(result.Count_Total, Is.EqualTo(40 + appended));
                 Assert.That(result.Count_Lost, Is.Zero);
                 Assert.That(result.Entries.Select(e => e.Raw), Is.EqualTo(
@@ -274,7 +274,7 @@ namespace Webserver.API.UnitTests
                 return await updated(p, ct);
             }))
             {
-                var result = await s.Handler.RetrieveAllAsync();
+                var result = await s.Handler.RetrieveAllAvailableAsync();
                 Assert.That(result.Count_Total, Is.EqualTo(reset ? 30 : 42));
                 Assert.That(result.Count_Lost, Is.EqualTo(reset ? 0 : 2));
                 Assert.That(result.Entries.Select(e => e.Raw), Is.EqualTo(reset
@@ -305,7 +305,7 @@ namespace Webserver.API.UnitTests
                 return rolledOver(p, ct);
             }))
             {
-                var result = await s.Handler.RetrieveAllAsync();
+                var result = await s.Handler.RetrieveAllAvailableAsync();
                 Assert.That(result.Count_Total, Is.EqualTo(42));
                 Assert.That(result.Count_Lost, Is.Zero);
                 Assert.That(result.Entries.Select(e => e.Raw), Is.EqualTo(
@@ -333,7 +333,7 @@ namespace Webserver.API.UnitTests
                 return (headReads == 1 ? appended : furtherAppends)(p, ct);
             }))
             {
-                var result = await s.Handler.RetrieveAllAsync();
+                var result = await s.Handler.RetrieveAllAvailableAsync();
                 Assert.That(result.Count_Total, Is.EqualTo(70));
                 Assert.That(result.Entries.Select(e => e.Raw), Is.EqualTo(
                     Enumerable.Range(1, 70).Reverse().Select(id => "entry-" + id)));
@@ -352,7 +352,7 @@ namespace Webserver.API.UnitTests
             using (var s = new Session(this, (p, ct) =>
                 (++calls == 1 ? initial : appended)(p, ct)))
             {
-                var result = await s.Handler.RetrieveAllAsync();
+                var result = await s.Handler.RetrieveAllAvailableAsync();
                 Assert.That(result.Count_Total, Is.EqualTo(uint.MaxValue));
                 Assert.That(result.Count_Lost, Is.EqualTo(lost));
                 Assert.That(result.Entries.Select(e => e.Raw), Is.EqualTo(
@@ -392,12 +392,12 @@ namespace Webserver.API.UnitTests
             {
                 if (repeatedMismatch)
                 {
-                    var ex = Assert.ThrowsAsync<InvalidOperationException>(() => s.Handler.RetrieveAllAsync());
+                    var ex = Assert.ThrowsAsync<InvalidOperationException>(() => s.Handler.RetrieveAllAvailableAsync());
                     Assert.That(ex.Message, Does.Contain("bounded recovery"));
                 }
                 else
                 {
-                    var result = await s.Handler.RetrieveAllAsync();
+                    var result = await s.Handler.RetrieveAllAvailableAsync();
                     Assert.That(result.Entries.Select(e => e.Raw), Is.EqualTo(
                         Enumerable.Range(1, 41).Reverse().Select(id => "entry-" + id)));
                 }
@@ -415,7 +415,7 @@ namespace Webserver.API.UnitTests
                 return Ring((uint)(40 + calls), 40, (uint)calls)(p, ct);
             }))
             {
-                var ex = Assert.ThrowsAsync<InvalidOperationException>(() => s.Handler.RetrieveAllAsync());
+                var ex = Assert.ThrowsAsync<InvalidOperationException>(() => s.Handler.RetrieveAllAvailableAsync());
                 Assert.That(ex.Message, Does.Contain("bounded recovery"));
                 Assert.That(calls, Is.EqualTo(4));
             }
@@ -436,7 +436,7 @@ namespace Webserver.API.UnitTests
                 return response;
             }))
             {
-                var result = await s.Handler.RetrieveAllAsync();
+                var result = await s.Handler.RetrieveAllAvailableAsync();
                 Assert.That(result.Entries.Select(e => e.Raw), Is.EqualTo(
                     Enumerable.Range(1, 100).Reverse().Select(id => "entry-" + id)));
                 Assert.That(result.Count_Total, Is.EqualTo(100));
@@ -460,7 +460,7 @@ namespace Webserver.API.UnitTests
                 return r;
             }))
             {
-                var ex = Assert.ThrowsAsync<InvalidOperationException>(() => s.Handler.RetrieveAllAsync());
+                var ex = Assert.ThrowsAsync<InvalidOperationException>(() => s.Handler.RetrieveAllAvailableAsync());
                 Assert.That(ex.Message, Does.Contain("continuation entry"));
                 Assert.That(ex.Message, Does.Contain("bounded recovery"));
                 Assert.That(ex.Message, Does.Contain("ID 81"));
@@ -507,7 +507,7 @@ namespace Webserver.API.UnitTests
                 case "missing-result": r.Remove("result"); break;
             }
             using (var s = new Session(this, (p, ct) => Task.FromResult(r)))
-                Assert.ThrowsAsync(exception, () => s.Handler.RetrieveAllAsync());
+                Assert.ThrowsAsync(exception, () => s.Handler.RetrieveAllAvailableAsync());
         }
 
         [Test]
@@ -517,7 +517,7 @@ namespace Webserver.API.UnitTests
             using (var s = new Session(this, Ring(100, 100, 0)))
             {
                 cts.Cancel();
-                Assert.ThrowsAsync<OperationCanceledException>(() => s.Handler.RetrieveAllAsync(cancellationToken: cts.Token));
+                Assert.ThrowsAsync<OperationCanceledException>(() => s.Handler.RetrieveAllAvailableAsync(cancellationToken: cts.Token));
                 Assert.That(s.Requests, Is.Empty);
             }
         }
@@ -534,7 +534,7 @@ namespace Webserver.API.UnitTests
                 return null;
             }))
             {
-                var task = s.Handler.RetrieveAllAsync(cancellationToken: cts.Token);
+                var task = s.Handler.RetrieveAllAvailableAsync(cancellationToken: cts.Token);
                 await entered.Task;
                 cts.Cancel();
                 try
@@ -563,7 +563,7 @@ namespace Webserver.API.UnitTests
                     return r;
                 }))
                 {
-                    Assert.CatchAsync<OperationCanceledException>(() => s.Handler.RetrieveAllAsync(cancellationToken: cts.Token));
+                    Assert.CatchAsync<OperationCanceledException>(() => s.Handler.RetrieveAllAvailableAsync(cancellationToken: cts.Token));
                     Assert.That(s.Requests.Count, Is.EqualTo(1));
                 }
             }
@@ -574,7 +574,7 @@ namespace Webserver.API.UnitTests
         {
             var expected = new HttpRequestException("test failure");
             using (var s = new Session(this, (p, ct) => Task.FromException<JObject>(expected)))
-                Assert.That(Assert.ThrowsAsync<HttpRequestException>(() => s.Handler.RetrieveAllAsync()), Is.SameAs(expected));
+                Assert.That(Assert.ThrowsAsync<HttpRequestException>(() => s.Handler.RetrieveAllAvailableAsync()), Is.SameAs(expected));
         }
 
         [TestCase(false)]
@@ -597,7 +597,7 @@ namespace Webserver.API.UnitTests
                 var thread = new Thread(() =>
                 {
                     SynchronizationContext.SetSynchronizationContext(context);
-                    try { count = s.Handler.RetrieveAll().Entries.Count; }
+                    try { count = s.Handler.RetrieveAllAvailable().Entries.Count; }
                     catch (HttpRequestException ex) { actual = ex; }
                     finally { finished.Set(); }
                 }) { IsBackground = true };

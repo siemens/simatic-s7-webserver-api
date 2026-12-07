@@ -30,7 +30,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Syslog
         /// <param name="redundancyId">(optional) If the target is an S7-1500 R/H system, you can choose if you want to request the syslog of the primary or backup PLC</param>
         /// <param name="cancellationToken">Cancellation token for the operation.</param>
         /// <returns>The aggregated <see cref="ApiPlcSyslog"/> containing all currently available entries.</returns>
-        Task<ApiPlcSyslog> RetrieveAllAsync(ApiPlcRedundancyId redundancyId = ApiPlcRedundancyId.StandardPLC, CancellationToken cancellationToken = default);
+        Task<ApiPlcSyslog> RetrieveAllAvailableAsync(ApiPlcRedundancyId redundancyId = ApiPlcRedundancyId.StandardPLC, CancellationToken cancellationToken = default);
 
         /// <summary>
         /// Retrieves all currently available syslog events from the PLC-internal ring buffer.
@@ -38,6 +38,6 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Syslog
         /// <remarks>Uses the same ordering and buffer-change policy as RetrieveAllAsync.</remarks>
         /// <param name="redundancyId">(optional) If the target is an S7-1500 R/H system, you can choose if you want to request the syslog of the primary or backup PLC</param>
         /// <returns>The aggregated <see cref="ApiPlcSyslog"/> containing all currently available entries.</returns>
-        ApiPlcSyslog RetrieveAll(ApiPlcRedundancyId redundancyId = ApiPlcRedundancyId.StandardPLC);
+        ApiPlcSyslog RetrieveAllAvailable(ApiPlcRedundancyId redundancyId = ApiPlcRedundancyId.StandardPLC);
     }
 }

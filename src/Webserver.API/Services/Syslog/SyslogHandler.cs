@@ -58,7 +58,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Syslog
         /// <returns>The aggregated <see cref="ApiPlcSyslog"/> containing all currently available entries.</returns>
         /// <exception cref="InvalidOperationException">The buffer changed or a response is inconsistent.</exception>
         /// <exception cref="OperationCanceledException">The operation was canceled.</exception>
-        public async Task<ApiPlcSyslog> RetrieveAllAsync(ApiPlcRedundancyId redundancyId = ApiPlcRedundancyId.StandardPLC, CancellationToken cancellationToken = default)
+        public async Task<ApiPlcSyslog> RetrieveAllAvailableAsync(ApiPlcRedundancyId redundancyId = ApiPlcRedundancyId.StandardPLC, CancellationToken cancellationToken = default)
         {
             for (var attempt = 0; ; attempt++)
             {
@@ -276,7 +276,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Syslog
         /// <param name="redundancyId">(optional) If the target is an S7-1500 R/H system, you can choose if you want to request the syslog of the primary or backup PLC</param>
         /// <returns>The aggregated <see cref="ApiPlcSyslog"/> containing all currently available entries.</returns>
         /// <remarks>Runs the asynchronous call chain on the thread pool to avoid blocking a captured caller context.</remarks>
-        public ApiPlcSyslog RetrieveAll(ApiPlcRedundancyId redundancyId = ApiPlcRedundancyId.StandardPLC)
-            => Task.Run(() => RetrieveAllAsync(redundancyId)).GetAwaiter().GetResult();
+        public ApiPlcSyslog RetrieveAllAvailable(ApiPlcRedundancyId redundancyId = ApiPlcRedundancyId.StandardPLC)
+            => Task.Run(() => RetrieveAllAvailableAsync(redundancyId)).GetAwaiter().GetResult();
     }
 }

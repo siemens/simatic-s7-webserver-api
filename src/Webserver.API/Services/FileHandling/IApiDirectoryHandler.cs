@@ -14,6 +14,23 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.FileHandling
     public interface IApiDirectoryHandler
     {
         /// <summary>
+        /// Download a PLC file or recursively download a directory into the local destination.
+        /// </summary>
+        /// <param name="resource">The PLC resource to download.</param>
+        /// <param name="pathToDownloadDirectory">An existing local destination directory.</param>
+        /// <param name="overwriteExistingFiles">Whether existing local files may be overwritten.</param>
+        void Download(ApiFileResource resource, string pathToDownloadDirectory, bool overwriteExistingFiles = false);
+        /// <summary>
+        /// Download a PLC file or recursively download a directory into the local destination.
+        /// </summary>
+        /// <param name="resource">The PLC resource to download.</param>
+        /// <param name="pathToDownloadDirectory">An existing local destination directory.</param>
+        /// <param name="overwriteExistingFiles">Whether existing local files may be overwritten.</param>
+        /// <param name="cancellationToken">Token used to cancel the operation.</param>
+        /// <returns>A task representing the download.</returns>
+        Task DownloadAsync(ApiFileResource resource, string pathToDownloadDirectory, bool overwriteExistingFiles = false,
+            CancellationToken cancellationToken = default);
+        /// <summary>
         /// Get all Resources underneath the given resource
         /// </summary>
         /// <param name="resource">resouce to be browsed</param>

@@ -569,6 +569,26 @@ namespace Siemens.Simatic.S7.Webserver.API.Services
         }
 
         /// <summary>
+        /// Get a FirmwareUpdater with the given requestHandler
+        /// </summary>
+        /// <param name="requestHandler">Request Handler the firmware updater shall use</param>
+        /// <returns>an <see cref="ApiFirmwareUpdater"/></returns>
+        public IApiFirmwareUpdater GetApiFirmwareUpdater(IApiRequestHandler requestHandler)
+        {
+            return new ApiFirmwareUpdater(requestHandler, GetApiTicketHandler(requestHandler), _logger);
+        }
+
+        /// <summary>
+        /// Get a StationInfoProvider with the given requestHandler
+        /// </summary>
+        /// <param name="requestHandler">Request Handler the station info provider shall use</param>
+        /// <returns>an <see cref="ApiStationInfoProvider"/></returns>
+        public IApiStationInfoProvider GetApiStationInfoProvider(IApiRequestHandler requestHandler)
+        {
+            return new ApiStationInfoProvider(requestHandler, _logger);
+        }
+
+        /// <summary>
         /// Get a DiagnosticBufferRetriever with the given requestHandler
         /// </summary>
         /// <param name="requestHandler">Request Handler the diagnostic buffer retriever shall use</param>

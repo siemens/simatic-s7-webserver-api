@@ -13,6 +13,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.FileHandling
 {
     /// <summary>
     /// Used to Build a Directory that contains the WebApp Configuration (Html Files) e.g. a user wants to have on the plc
+    /// File resources within a directory may share identical local directory path strings.
     /// </summary>
     public class ApiDirectoryBuilder : IApiDirectoryBuilder
     {
@@ -155,6 +156,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.FileHandling
                     }
                 }
             }
+            string sharedFileDirectoryPath = null;
             foreach (string f in Directory.GetFiles(resource.PathToLocalDirectory))
             {
                 FileInfo fileInfo = new FileInfo(f);
@@ -167,6 +169,18 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.FileHandling
                     // if resource name is one to be ignored => dont do anything with that element.
                     if (resourceIsNotToBeIgnored)
                     {
+                        if (string.Equals(res.PathToLocalDirectory, resource.PathToLocalDirectory, StringComparison.Ordinal))
+                        {
+                            res.PathToLocalDirectory = resource.PathToLocalDirectory;
+                        }
+                        else if (sharedFileDirectoryPath == null)
+                        {
+                            sharedFileDirectoryPath = res.PathToLocalDirectory;
+                        }
+                        else if (string.Equals(res.PathToLocalDirectory, sharedFileDirectoryPath, StringComparison.Ordinal))
+                        {
+                            res.PathToLocalDirectory = sharedFileDirectoryPath;
+                        }
                         res.Parents = new List<ApiFileResource>();
                         foreach (var parent in resource.Parents)
                         {

@@ -324,6 +324,20 @@ namespace Siemens.Simatic.S7.Webserver.API.Services
         ModulesBrowser GetModulesBrowser(IApiRequestHandler requestHandler);
 
         /// <summary>
+        /// Get a FirmwareUpdater with the given requestHandler
+        /// </summary>
+        /// <param name="requestHandler">Request Handler the firmware updater shall use</param>
+        /// <returns>an <see cref="IApiFirmwareUpdater"/></returns>
+        IApiFirmwareUpdater GetApiFirmwareUpdater(IApiRequestHandler requestHandler);
+
+        /// <summary>
+        /// Get a StationInfoProvider with the given requestHandler
+        /// </summary>
+        /// <param name="requestHandler">Request Handler the station info provider shall use</param>
+        /// <returns>an <see cref="IApiStationInfoProvider"/></returns>
+        IApiStationInfoProvider GetApiStationInfoProvider(IApiRequestHandler requestHandler);
+
+        /// <summary>
         /// Get a SyslogHandler with the given requestHandler
         /// </summary>
         /// <param name="requestHandler">Request Handler the syslog handler shall use</param>

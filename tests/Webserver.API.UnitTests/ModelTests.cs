@@ -60,6 +60,9 @@ namespace Webserver.API.UnitTests
             var empty = Activator.CreateInstance(type);
             var emptyCopy = Activator.CreateInstance(type);
 
+            Assert.That(copy, Is.Not.Null);
+            Assert.That(value, Is.Not.Null);
+            Assert.That(empty, Is.Not.Null);
             Assert.Multiple(() =>
             {
                 Assert.That(value.Equals(copy), Is.True, type.Name);

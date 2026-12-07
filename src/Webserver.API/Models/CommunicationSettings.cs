@@ -2,8 +2,12 @@
 //
 // SPDX-License-Identifier: MIT
 using Newtonsoft.Json;
+using Siemens.Simatic.S7.Webserver.API.StaticHelpers;
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
+using System.Net.NetworkInformation;
 
 namespace Siemens.Simatic.S7.Webserver.API.Models
 {
@@ -79,6 +83,11 @@ namespace Siemens.Simatic.S7.Webserver.API.Models
             Type == other.Type && CommunicationModelEquality.SequenceEqual(Address, other.Address);
         /// <inheritdoc />
         public override int GetHashCode() => (Type, SequenceHashCode.GetSequenceHashCode(Address)).GetHashCode();
+
+        /// <summary>Gets the DNS server address.</summary>
+        /// <returns>The address or null if not present</returns>
+        /// <exception cref="ArgumentException">The address has neither 4 (IPv4) nor 16 (IPv6) bytes or contains values above 255</exception>
+        public IPAddress GetIPAddress() => CommunicationAddressConverter.ToIPAddress(Address);
         /// <inheritdoc />
         public override string ToString() => JsonConvert.SerializeObject(this);
     }
@@ -134,6 +143,11 @@ namespace Siemens.Simatic.S7.Webserver.API.Models
         /// <inheritdoc />
         public override int GetHashCode() => (IsVirtual, SequenceHashCode.GetSequenceHashCode(MacAddress), StationName, Dhcp, Dhcpv6,
             SequenceHashCode.GetSequenceHashCode(Ports), SequenceHashCode.GetSequenceHashCode(Addresses)).GetHashCode();
+
+        /// <summary>Gets the MAC address of the interface.</summary>
+        /// <returns>The MAC address or null if not present</returns>
+        /// <exception cref="ArgumentException">The MAC address contains values above 255</exception>
+        public PhysicalAddress GetMacAddress() => CommunicationAddressConverter.ToPhysicalAddress(MacAddress);
         /// <inheritdoc />
         public override string ToString() => JsonConvert.SerializeObject(this);
     }
@@ -236,6 +250,21 @@ namespace Siemens.Simatic.S7.Webserver.API.Models
         /// <inheritdoc />
         public override int GetHashCode() => (Type, Configuration, SequenceHashCode.GetSequenceHashCode(IpAddress),
             SequenceHashCode.GetSequenceHashCode(SubnetMask), SequenceHashCode.GetSequenceHashCode(RouterAddress)).GetHashCode();
+
+        /// <summary>Gets the IP address.</summary>
+        /// <returns>The address or null if not present</returns>
+        /// <exception cref="ArgumentException">The address has neither 4 (IPv4) nor 16 (IPv6) bytes or contains values above 255</exception>
+        public IPAddress GetIPAddress() => CommunicationAddressConverter.ToIPAddress(IpAddress);
+
+        /// <summary>Gets the subnet mask.</summary>
+        /// <returns>The subnet mask or null if not present</returns>
+        /// <exception cref="ArgumentException">The subnet mask has neither 4 nor 16 bytes or contains values above 255</exception>
+        public IPAddress GetSubnetMask() => CommunicationAddressConverter.ToIPAddress(SubnetMask);
+
+        /// <summary>Gets the default router address.</summary>
+        /// <returns>The router address or null if not present</returns>
+        /// <exception cref="ArgumentException">The router address has neither 4 nor 16 bytes or contains values above 255</exception>
+        public IPAddress GetRouterAddress() => CommunicationAddressConverter.ToIPAddress(RouterAddress);
         /// <inheritdoc />
         public override string ToString() => JsonConvert.SerializeObject(this);
     }
@@ -256,6 +285,11 @@ namespace Siemens.Simatic.S7.Webserver.API.Models
         /// <inheritdoc />
         public override int GetHashCode() => (SequenceHashCode.GetSequenceHashCode(MacAddress),
             SequenceHashCode.GetSequenceHashCode(Addresses)).GetHashCode();
+
+        /// <summary>Gets the system MAC address.</summary>
+        /// <returns>The MAC address or null if not present</returns>
+        /// <exception cref="ArgumentException">The MAC address contains values above 255</exception>
+        public PhysicalAddress GetMacAddress() => CommunicationAddressConverter.ToPhysicalAddress(MacAddress);
         /// <inheritdoc />
         public override string ToString() => JsonConvert.SerializeObject(this);
     }
@@ -279,6 +313,16 @@ namespace Siemens.Simatic.S7.Webserver.API.Models
         /// <inheritdoc />
         public override int GetHashCode() => (Type, SequenceHashCode.GetSequenceHashCode(IpAddress),
             SequenceHashCode.GetSequenceHashCode(SubnetMask)).GetHashCode();
+
+        /// <summary>Gets the system IP address.</summary>
+        /// <returns>The address or null if not present</returns>
+        /// <exception cref="ArgumentException">The address has neither 4 (IPv4) nor 16 (IPv6) bytes or contains values above 255</exception>
+        public IPAddress GetIPAddress() => CommunicationAddressConverter.ToIPAddress(IpAddress);
+
+        /// <summary>Gets the system subnet mask.</summary>
+        /// <returns>The subnet mask or null if not present</returns>
+        /// <exception cref="ArgumentException">The subnet mask has neither 4 nor 16 bytes or contains values above 255</exception>
+        public IPAddress GetSubnetMask() => CommunicationAddressConverter.ToIPAddress(SubnetMask);
         /// <inheritdoc />
         public override string ToString() => JsonConvert.SerializeObject(this);
     }
@@ -416,6 +460,11 @@ namespace Siemens.Simatic.S7.Webserver.API.Models
         /// <inheritdoc />
         public override int GetHashCode() => (SequenceHashCode.GetSequenceHashCode(Tsap),
             SequenceHashCode.GetSequenceHashCode(Address), Port).GetHashCode();
+
+        /// <summary>Gets the IP address of the connection endpoint.</summary>
+        /// <returns>The address or null if not present</returns>
+        /// <exception cref="ArgumentException">The address has neither 4 (IPv4) nor 16 (IPv6) bytes or contains values above 255</exception>
+        public IPAddress GetIPAddress() => CommunicationAddressConverter.ToIPAddress(Address);
         /// <inheritdoc />
         public override string ToString() => JsonConvert.SerializeObject(this);
     }

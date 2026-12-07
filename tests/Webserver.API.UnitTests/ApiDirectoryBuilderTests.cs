@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 using NUnit.Framework;
 using Siemens.Simatic.S7.Webserver.API.Enums;
+using Siemens.Simatic.S7.Webserver.API.Models;
 using Siemens.Simatic.S7.Webserver.API.Services.FileHandling;
 using System;
 using System.IO;
@@ -214,6 +215,76 @@ namespace Webserver.API.UnitTests
             Assert.That(Path.Combine(fileRes3.PathToLocalDirectory, fileRes3.Name), Is.EqualTo(filePath3));
             Assert.That(fileRes3.Resources.Count, Is.EqualTo(0));
             Assert.That(fileRes3.Parents.Count, Is.EqualTo(3));
+        }
+
+        [Test]
+        public void Build_FilesInSameDirectory_ShareDirectoryPath()
+        {
+            Directory.CreateDirectory(TmpDirectory);
+            var subdirectory = Path.Combine(TmpDirectory, "subdirectory");
+            Directory.CreateDirectory(subdirectory);
+            File.WriteAllText(Path.Combine(TmpDirectory, "root.txt"), "");
+            File.WriteAllText(Path.Combine(subdirectory, "first.txt"), "");
+            File.WriteAllText(Path.Combine(subdirectory, "second.txt"), "");
+
+            var builder = new ApiDirectoryBuilder(TmpDirectory, new ApiFileResourceBuilder());
+            var root = builder.Build((ApiDirectoryBuilderConfiguration)null);
+            var rootFile = root.Resources.Single(resource => resource.Type == ApiFileResourceType.File);
+            var subdirectoryResource = root.Resources.Single(resource => resource.Type == ApiFileResourceType.Dir);
+            var files = subdirectoryResource.Resources.ToArray();
+
+            Assert.That(rootFile.PathToLocalDirectory, Is.SameAs(root.PathToLocalDirectory));
+            Assert.That(files[0].PathToLocalDirectory, Is.SameAs(subdirectoryResource.PathToLocalDirectory));
+            Assert.That(files[1].PathToLocalDirectory, Is.SameAs(files[0].PathToLocalDirectory));
+        }
+
+        [Test]
+        public void Build_RelativeRoot_SharesAbsoluteFilePathsWithoutChangingRoot()
+        {
+            Directory.CreateDirectory(TmpDirectory);
+            File.WriteAllText(Path.Combine(TmpDirectory, "first.txt"), "");
+            File.WriteAllText(Path.Combine(TmpDirectory, "second.txt"), "");
+            var relativePath = Path.GetFileName(TmpDirectory);
+
+            var builder = new ApiDirectoryBuilder(relativePath, new ApiFileResourceBuilder());
+            var root = builder.Build((ApiDirectoryBuilderConfiguration)null);
+            var files = root.Resources.ToArray();
+
+            Assert.That(root.PathToLocalDirectory, Is.EqualTo(relativePath));
+            Assert.That(files[0].PathToLocalDirectory, Is.EqualTo(Path.GetFullPath(relativePath)));
+            Assert.That(files[1].PathToLocalDirectory, Is.SameAs(files[0].PathToLocalDirectory));
+        }
+
+        [Test]
+        public void Build_CustomResourceBuilder_PreservesDistinctPaths()
+        {
+            Directory.CreateDirectory(TmpDirectory);
+            File.WriteAllText(Path.Combine(TmpDirectory, "first.txt"), "");
+            File.WriteAllText(Path.Combine(TmpDirectory, "second.txt"), "");
+            File.WriteAllText(Path.Combine(TmpDirectory, "other.txt"), "");
+            var builder = new ApiDirectoryBuilder(TmpDirectory, new CustomPathResourceBuilder());
+
+            var root = builder.Build((ApiDirectoryBuilderConfiguration)null);
+            var first = root.Resources.Single(resource => resource.Name == "first.txt");
+            var second = root.Resources.Single(resource => resource.Name == "second.txt");
+            var other = root.Resources.Single(resource => resource.Name == "other.txt");
+
+            Assert.That(first.PathToLocalDirectory, Is.EqualTo("custom-directory"));
+            Assert.That(second.PathToLocalDirectory, Is.EqualTo("custom-directory"));
+            Assert.That(other.PathToLocalDirectory, Is.EqualTo("other-directory"));
+        }
+
+        private sealed class CustomPathResourceBuilder : IApiFileResourceBuilder
+        {
+            private readonly ApiFileResourceBuilder _builder = new ApiFileResourceBuilder();
+
+            public ApiFileResource BuildResourceFromFile(string resourcePath)
+            {
+                var resource = _builder.BuildResourceFromFile(resourcePath);
+                var path = resource.Name == "other.txt" ? "other-directory" : "custom-directory";
+                resource.PathToLocalDirectory = new string(path.ToCharArray());
+                return resource;
+            }
         }
     }
 }

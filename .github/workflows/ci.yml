@@ -17,46 +17,26 @@ jobs:
       matrix:
         include:
           # --- Windows Tests ---
-          # On Windows, we can test all target frameworks, including net48
-          # NOTE: Using SDK 10.0.x for all Windows tests because projects target net10.0
-          # and older SDKs cannot build projects with net10.0 in TargetFrameworks
+          # On Windows, we can test all target frameworks, including net48.
+          # Use SDK 11.0.x because the projects target net11.0.
           - os: windows-latest
             dotnet-tfm: net48
-            dotnet-sdk: 10.0.x
-          - os: windows-latest
-            dotnet-tfm: net6.0
-            dotnet-sdk: 10.0.x
-          - os: windows-latest
-            dotnet-tfm: net7.0
-            dotnet-sdk: 10.0.x
-          - os: windows-latest
-            dotnet-tfm: net8.0
-            dotnet-sdk: 10.0.x
-          - os: windows-latest
-            dotnet-tfm: net9.0
-            dotnet-sdk: 10.0.x 
+            dotnet-sdk: 11.0.x
           - os: windows-latest
             dotnet-tfm: net10.0
-            dotnet-sdk: 10.0.x 
+            dotnet-sdk: 11.0.x
+          - os: windows-latest
+            dotnet-tfm: net11.0
+            dotnet-sdk: 11.0.x
 
           # --- Linux (x64) Tests ---
-          # On Linux, we only test cross-platform .NET versions
-          # NOTE: Using SDK 10.0.x for all Linux tests for consistency
-          - os: ubuntu-latest
-            dotnet-tfm: net6.0
-            dotnet-sdk: 10.0.x
-          - os: ubuntu-latest
-            dotnet-tfm: net7.0
-            dotnet-sdk: 10.0.x
-          - os: ubuntu-latest
-            dotnet-tfm: net8.0
-            dotnet-sdk: 10.0.x
-          - os: ubuntu-latest
-            dotnet-tfm: net9.0
-            dotnet-sdk: 10.0.x
+          # On Linux, we only test cross-platform .NET versions.
           - os: ubuntu-latest
             dotnet-tfm: net10.0
-            dotnet-sdk: 10.0.x
+            dotnet-sdk: 11.0.x
+          - os: ubuntu-latest
+            dotnet-tfm: net11.0
+            dotnet-sdk: 11.0.x
 
     runs-on: ${{ matrix.os }}
     steps:
@@ -68,12 +48,7 @@ jobs:
       - name: Setup .NET SDK ${{ matrix.dotnet-sdk }}
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: |
-            6.0.x
-            7.0.x
-            8.0.x
-            9.0.x
-            10.0.x
+          dotnet-version: ${{ matrix.dotnet-sdk }}
 
       - name: Run tests for ${{ matrix.dotnet-tfm }}
         run: dotnet test --framework ${{ matrix.dotnet-tfm }} --collect:"XPlat Code Coverage"
@@ -97,17 +72,11 @@ jobs:
       matrix:
         include:
           # --- Linux (ARM64) Tests ---
-          # On ARM64, we only test cross-platform .NET versions -> starting with net8.0
-          #- dotnet-tfm: net6.0
-          #  dotnet-sdk: 10.0.x
-          #- dotnet-tfm: net7.0
-          #  dotnet-sdk: 10.0.x
-          - dotnet-tfm: net8.0
-            dotnet-sdk: 10.0.x
-          - dotnet-tfm: net9.0
-            dotnet-sdk: 10.0.x
+          # On ARM64, test the cross-platform .NET targets.
           - dotnet-tfm: net10.0
-            dotnet-sdk: 10.0.x
+            dotnet-sdk: 11.0.x
+          - dotnet-tfm: net11.0
+            dotnet-sdk: 11.0.x
 
     steps:
       - name: Checkout sources
@@ -186,7 +155,7 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 11.0.x
       - name: Create packages
         run: dotnet pack --configuration Release --output ./packages
       - name: Upload a Build Artifact
@@ -216,7 +185,7 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 11.0.x
       - uses: actions/download-artifact@v8
         with:
           name: NuGet packages

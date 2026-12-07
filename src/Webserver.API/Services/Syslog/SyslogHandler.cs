@@ -36,15 +36,17 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Syslog
         }
 
         /// <summary>
-        /// Retrieves all currently available syslog events from the PLC-internal ring buffer.
+        /// Retrieves the syslog entries retained in the PLC's ring buffer.
         /// </summary>
         /// <remarks>
         /// Entries are returned newest first. Each continuation includes the previous page's
         /// last entry. Short pages with additional entries are followed until ID 1 is reached
         /// or the entries actually received exhaust the upper bound Count_Total - Count_Lost.
         /// An empty initial response succeeds only when that upper bound is zero.
-        /// An anchor-only continuation fails when the oldest boundary cannot be established.
+        /// A matching anchor-only continuation establishes the oldest retained boundary.
         /// Count_Total and Count_Lost are cumulative counters, not the current buffer size.
+        /// Count_Total can exceed the number of entries still retained; for example, a total
+        /// of 14,000 does not mean 14,000 entries can be retrieved.
         /// Appends during traversal are followed by one refresh of the newer prefix. The merge
         /// uses entry IDs and validates the overlapping entry using Equals, without deduplicating messages.
         /// A missing or mismatching anchor, rollover, or a counter reset that prevents
@@ -58,7 +60,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Syslog
         /// <returns>The aggregated <see cref="ApiPlcSyslog"/> containing all currently available entries.</returns>
         /// <exception cref="InvalidOperationException">The buffer changed or a response is inconsistent.</exception>
         /// <exception cref="OperationCanceledException">The operation was canceled.</exception>
-        public async Task<ApiPlcSyslog> RetrieveAllAvailableAsync(ApiPlcRedundancyId redundancyId = ApiPlcRedundancyId.StandardPLC, CancellationToken cancellationToken = default)
+        public async Task<ApiPlcSyslog> RetrieveAllAsync(ApiPlcRedundancyId redundancyId = ApiPlcRedundancyId.StandardPLC, CancellationToken cancellationToken = default)
         {
             for (var attempt = 0; ; attempt++)
             {
@@ -143,7 +145,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Syslog
                     else if (entries.Count == 1 && requestedCount > 1)
                     {
                         _logger?.LogDebug(
-                            "Syslog.Browse reached the oldest retained entry at ID {First}.", first);
+                            "Syslog.Browse returned only the continuation entry at ID {First}; treating it as the oldest retained entry.", first);
                         completed = true;
                     }
                     else
@@ -271,12 +273,15 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Syslog
         }
 
         /// <summary>
-        /// Retrieves all currently available syslog events from the PLC-internal ring buffer.
+        /// Retrieves the syslog entries retained in the PLC's ring buffer.
         /// </summary>
         /// <param name="redundancyId">(optional) If the target is an S7-1500 R/H system, you can choose if you want to request the syslog of the primary or backup PLC</param>
         /// <returns>The aggregated <see cref="ApiPlcSyslog"/> containing all currently available entries.</returns>
-        /// <remarks>Runs the asynchronous call chain on the thread pool to avoid blocking a captured caller context.</remarks>
-        public ApiPlcSyslog RetrieveAllAvailable(ApiPlcRedundancyId redundancyId = ApiPlcRedundancyId.StandardPLC)
-            => Task.Run(() => RetrieveAllAvailableAsync(redundancyId)).GetAwaiter().GetResult();
+        /// <remarks>
+        /// Uses the same ordering and buffer-change policy as <see cref="RetrieveAllAsync"/>.
+        /// Runs the asynchronous call chain on the thread pool to avoid blocking a captured caller context.
+        /// </remarks>
+        public ApiPlcSyslog RetrieveAll(ApiPlcRedundancyId redundancyId = ApiPlcRedundancyId.StandardPLC)
+            => Task.Run(() => RetrieveAllAsync(redundancyId)).GetAwaiter().GetResult();
     }
 }

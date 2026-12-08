@@ -885,6 +885,23 @@ namespace Webserver.API.UnitTests
         }
 
         [Test]
+        public void HttpClientConnectionConfiguration_ToString_OmitsPassword()
+        {
+            const string password = "plc-password";
+            var configuration = new HttpClientConnectionConfiguration(
+                "https://plc.example", "operator", password, TimeSpan.FromMinutes(10), false, false, true);
+
+            var json = JObject.Parse(configuration.ToString());
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(json.Property(nameof(configuration.Password)), Is.Null);
+                Assert.That(configuration.ToString(), Does.Not.Contain(password));
+                Assert.That((string)json[nameof(configuration.Username)], Is.EqualTo("operator"));
+            });
+        }
+
+        [Test]
         public void PlcDate_InvalidValuesNotAccepted()
         {
             Assert.Throws<ArgumentOutOfRangeException>(() => new PlcDate(0, 1, ApiDayOfWeek.Sun, 12, 43));

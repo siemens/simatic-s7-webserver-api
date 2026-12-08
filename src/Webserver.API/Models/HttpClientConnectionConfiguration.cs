@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
 
@@ -136,12 +137,14 @@ namespace Siemens.Simatic.S7.Webserver.API.Models
         }
 
         /// <summary>
-        /// Return the Json serialized object
+        /// Return the JSON representation without the password
         /// </summary>
-        /// <returns>Json serialized object</returns>
+        /// <returns>JSON representation of this configuration without its password</returns>
         public override string ToString()
         {
-            return JsonConvert.SerializeObject(this);
+            var json = JObject.FromObject(this);
+            json.Remove(nameof(Password));
+            return JsonConvert.SerializeObject(json);
         }
     }
 }

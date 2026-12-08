@@ -136,6 +136,29 @@ namespace Webserver.API.UnitTests
         }
 
         [Test]
+        public void CommunicationDnsServers_NullElementsAndNestedValues_CompareBySequence()
+        {
+            var first = new CommunicationDnsServers
+            {
+                Addresses = new[] { null, new CommunicationDnsAddress { Type = "ipv4", Address = new uint[] { 192, 168, 0, 1 } } }
+            };
+            var same = new CommunicationDnsServers
+            {
+                Addresses = new[] { null, new CommunicationDnsAddress { Type = "ipv4", Address = new uint[] { 192, 168, 0, 1 } } }
+            };
+            var different = new CommunicationDnsServers
+            {
+                Addresses = new[] { null, new CommunicationDnsAddress { Type = "ipv4", Address = new uint[] { 192, 168, 0, 2 } } }
+            };
+            Assert.Multiple(() =>
+            {
+                Assert.That(first.Equals(same), Is.True);
+                Assert.That(first.GetHashCode(), Is.EqualTo(same.GetHashCode()));
+                Assert.That(first.Equals(different), Is.False);
+            });
+        }
+
+        [Test]
         public void ApiWebAppResource_NullEqualAndSequenceEqual_AsExpected()
         {
             ApiWebAppResource resource = null;

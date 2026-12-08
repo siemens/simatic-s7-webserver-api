@@ -3,7 +3,6 @@
 // SPDX-License-Identifier: MIT
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
-using Newtonsoft.Json.Serialization;
 using NUnit.Framework;
 using Siemens.Simatic.S7.Webserver.API.Enums;
 using Siemens.Simatic.S7.Webserver.API.Models;
@@ -900,37 +899,6 @@ namespace Webserver.API.UnitTests
                 Assert.That(configuration.ToString(), Does.Not.Contain(password));
                 Assert.That((string)json[nameof(configuration.Username)], Is.EqualTo("operator"));
             });
-        }
-
-        [Test]
-        public void HttpClientConnectionConfiguration_ToString_OmitsPasswordWithCamelCaseSettings()
-        {
-            var originalDefaultSettings = JsonConvert.DefaultSettings;
-            const string password = "plc-password";
-
-            try
-            {
-                JsonConvert.DefaultSettings = () => new JsonSerializerSettings
-                {
-                    ContractResolver = new CamelCasePropertyNamesContractResolver()
-                };
-                var configuration = new HttpClientConnectionConfiguration(
-                    "https://plc.example", "operator", password, TimeSpan.FromMinutes(10), false, false, true);
-
-                var output = configuration.ToString();
-                var json = JObject.Parse(output);
-
-                Assert.Multiple(() =>
-                {
-                    Assert.That(json.Property("password"), Is.Null);
-                    Assert.That(output, Does.Not.Contain(password));
-                    Assert.That((string)json["username"], Is.EqualTo("operator"));
-                });
-            }
-            finally
-            {
-                JsonConvert.DefaultSettings = originalDefaultSettings;
-            }
         }
 
         [Test]

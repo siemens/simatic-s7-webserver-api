@@ -3,13 +3,12 @@
 // SPDX-License-Identifier: MIT
 using Microsoft.Extensions.Logging;
 using Siemens.Simatic.S7.Webserver.API.Exceptions;
-using Siemens.Simatic.S7.Webserver.API.Services.HelperHandlers;
 using Siemens.Simatic.S7.Webserver.API.Services.RequestHandling;
 using Siemens.Simatic.S7.Webserver.API.Services.Ticketing;
 using System;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -20,6 +19,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Backup
     /// </summary>
     public class ApiBackupHandler : IApiBackupHandler
     {
+        private static readonly TimeSpan RestorePollingInterval = TimeSpan.FromMilliseconds(250);
         private readonly IApiRequestHandler ApiRequestHandler;
         private readonly IApiTicketHandler ApiTicketHandler;
         private readonly ILogger Logger;
@@ -78,15 +78,17 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Backup
         /// After the reboot completed, sends a Login, then a PlcRestoreBackup request. <br/>
         /// Uploads again the backup file with the response ticket. <br/> 
         /// When the upload finished, the PLC will reboot again. After that sends a final login request.
+        /// Cancelling the operation cannot roll back a restore already accepted by the PLC.
         /// </remarks>
         /// <param name="userName">Username for re-login</param>
         /// <param name="password">Password for re-login</param>
         /// <param name="restoreFilePath">path to the file to be restored</param>
-        /// <param name="timeOut">timeout for the waithandler => plc to be up again after reboot, etc. - defaults to 3 minutes</param>
-        /// <param name="externalCancellationToken">Optional token to cancel the async method</param>
+        /// <param name="timeOut">Maximum wait for formatting, upload cleanup, and each reboot phase; defaults to 3 minutes per phase.</param>
+        /// <param name="externalCancellationToken">Optional token to cancel the async method. Cancellation cannot undo a restore already accepted by the PLC.</param>
         /// <returns>Task</returns>
         /// <exception cref="FileNotFoundException">File at restorefilepath has not been found</exception>
         /// <exception cref="InvalidOperationException">Restore is not possible</exception>
+        /// <exception cref="TimeoutException">The PLC did not begin restore formatting within the configured timeout.</exception>
         public async Task RestoreBackupAsync(string restoreFilePath, string userName, string password, TimeSpan? timeOut = null, CancellationToken externalCancellationToken = default)
         {
             var timeToWait = timeOut ?? TimeSpan.FromMinutes(3);
@@ -102,46 +104,120 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Backup
             var browseResult = (await ApiRequestHandler.ApiBrowseAsync(externalCancellationToken).ConfigureAwait(false)).Result;
             bool restoreMode = !browseResult.Any(x => x.Name == "Plc.CreateBackup");
             string uploadTicket;
-            var waitHandler = new WaitHandler(timeToWait, logger: Logger);
-
             if (!restoreMode)
             {
                 uploadTicket = (await ApiRequestHandler.PlcRestoreBackupAsync(password, externalCancellationToken).ConfigureAwait(false)).Result;
-                using (var internalCancellationTokenSource = new CancellationTokenSource())
+                await UploadRestoreHeaderAsync(uploadTicket, restoreFilePath, timeToWait, externalCancellationToken).ConfigureAwait(false);
+                await WaitForPlcRebootAsync(timeToWait, externalCancellationToken).ConfigureAwait(false);
+                await ApiRequestHandler.ReLoginAsync(userName, password, cancellationToken: externalCancellationToken).ConfigureAwait(false);
+            }
+
+            uploadTicket = (await ApiRequestHandler.PlcRestoreBackupAsync(password, externalCancellationToken).ConfigureAwait(false)).Result;
+            await ApiTicketHandler.HandleUploadAsync(uploadTicket, restoreFilePath, externalCancellationToken).ConfigureAwait(false);
+            await WaitForPlcRebootAsync(timeToWait, externalCancellationToken).ConfigureAwait(false);
+            await ApiRequestHandler.ReLoginAsync(userName, password, cancellationToken: externalCancellationToken).ConfigureAwait(false);
+        }
+
+        private async Task UploadRestoreHeaderAsync(string ticketId, string path, TimeSpan timeout, CancellationToken cancellationToken)
+        {
+            using (var uploadCancellation = new CancellationTokenSource())
+            using (var timeoutSource = new CancellationTokenSource(timeout))
+            using (var pollingCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutSource.Token))
+            {
+                var uploadTask = ApiTicketHandler.HandleUploadAsync(ticketId, path, uploadCancellation.Token);
+                Exception primaryFailure = null;
+                bool formatStarted = false;
+                try
+                {
+                    while (!uploadTask.IsCompleted)
+                    {
+                        pollingCancellation.Token.ThrowIfCancellationRequested();
+                        var response = await AwaitUntilCancelledAsync(
+                            ApiRequestHandler.ApiBrowseTicketsAsync(ticketId, pollingCancellation.Token),
+                            pollingCancellation.Token).ConfigureAwait(false);
+                        var ticket = response.Result?.Tickets?.FirstOrDefault(x => x.Id == ticketId);
+                        var data = ticket?.Data?.ToString() ?? string.Empty;
+                        if (string.Concat(data.Where(c => !char.IsWhiteSpace(c))).Contains("\"restore_state\":\"rebooting_format\""))
+                        {
+                            formatStarted = true;
+                            break;
+                        }
+                        await AwaitUntilCancelledAsync(Task.WhenAny(uploadTask, Task.Delay(RestorePollingInterval, pollingCancellation.Token)),
+                            pollingCancellation.Token).ConfigureAwait(false);
+                    }
+
+                    if (!formatStarted)
+                    {
+                        await uploadTask.ConfigureAwait(false);
+                        throw new InvalidOperationException("Restore header upload completed before the PLC reported rebooting_format.");
+                    }
+                }
+                catch (OperationCanceledException) when (timeoutSource.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+                {
+                    primaryFailure = new TimeoutException($"PLC did not begin restore formatting within {timeout}.");
+                }
+                catch (Exception ex)
+                {
+                    primaryFailure = ex;
+                }
+
+                uploadCancellation.Cancel();
+                Exception cleanupFailure = null;
+                using (var cleanupTimeout = new CancellationTokenSource(timeout))
                 {
                     try
                     {
-                        Task<Models.ApiTicket> uploadTask = ApiTicketHandler.HandleUploadAsync(uploadTicket, restoreFilePath, internalCancellationTokenSource.Token);
-                        Stopwatch sw = Stopwatch.StartNew();
-                        while (sw.ElapsedMilliseconds < 60_000 || uploadTask.IsCompleted || uploadTask.IsFaulted)
-                        {
-                            var brTicketsResp = await ApiRequestHandler.ApiBrowseTicketsAsync(uploadTicket).ConfigureAwait(false);
-                            string apiTicketData = brTicketsResp.Result.Tickets.First().Data.ToString();
-                            if (apiTicketData.Contains("\"restore_state\": \"rebooting_format\"") || externalCancellationToken.IsCancellationRequested)
-                            {
-                                internalCancellationTokenSource.Cancel();
-                                break;
-                            }
-                        }
-                        sw.Stop();
-                        await uploadTask.ConfigureAwait(false);
+                        await AwaitUntilCancelledAsync(uploadTask, cleanupTimeout.Token).ConfigureAwait(false);
                     }
-                    catch (ApiTicketingEndpointUploadException e) when (e.InnerException is TaskCanceledException)
+                    catch (OperationCanceledException) when (!uploadTask.IsCompleted)
                     {
-                        Logger?.LogDebug($"Upload cancelled as expecteded due to plc rebooting for format - {e.Message}.");
+                        cleanupFailure = new TimeoutException($"Restore header upload cleanup did not complete within {timeout}; it may still be running.");
                     }
-                    finally
+                    catch (ApiTicketingEndpointUploadException ex) when (ex.InnerException is OperationCanceledException && uploadCancellation.IsCancellationRequested)
                     {
-                        externalCancellationToken.ThrowIfCancellationRequested();
+                    }
+                    catch (OperationCanceledException) when (uploadTask.IsCanceled && uploadCancellation.IsCancellationRequested)
+                    {
+                    }
+                    catch (Exception ex)
+                    {
+                        if (!ReferenceEquals(ex, primaryFailure))
+                            cleanupFailure = new InvalidOperationException("Restore header upload or ticket cleanup failed.", ex);
                     }
                 }
-                await WaitForPlcRebootAsync(waitHandler).ConfigureAwait(false);
-                await ApiRequestHandler.ReLoginAsync(userName, password, cancellationToken: externalCancellationToken).ConfigureAwait(false);
+
+                if (primaryFailure != null && cleanupFailure != null)
+                    throw new AggregateException("Restore failed and upload cleanup was incomplete or failed.", primaryFailure, cleanupFailure);
+                if (cleanupFailure != null)
+                    ExceptionDispatchInfo.Capture(cleanupFailure).Throw();
+                if (primaryFailure != null)
+                    ExceptionDispatchInfo.Capture(primaryFailure).Throw();
+                cancellationToken.ThrowIfCancellationRequested();
             }
-            uploadTicket = (await ApiRequestHandler.PlcRestoreBackupAsync(password, externalCancellationToken).ConfigureAwait(false)).Result;
-            await ApiTicketHandler.HandleUploadAsync(uploadTicket, restoreFilePath, externalCancellationToken).ConfigureAwait(false);
-            await WaitForPlcRebootAsync(waitHandler).ConfigureAwait(false);
-            await ApiRequestHandler.ReLoginAsync(userName, password, cancellationToken: externalCancellationToken).ConfigureAwait(false);
+        }
+
+        private static async Task<T> AwaitUntilCancelledAsync<T>(Task<T> task, CancellationToken cancellationToken)
+        {
+            var cancellation = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            using (cancellationToken.Register(() => cancellation.TrySetResult(true)))
+            {
+                var completed = await Task.WhenAny(task, cancellation.Task).ConfigureAwait(false);
+                if (completed != task)
+                {
+                    ObserveTaskFault(task);
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+                return await task.ConfigureAwait(false);
+            }
+        }
+
+        private static void ObserveTaskFault(Task task)
+        {
+            _ = task.ContinueWith(
+                completedTask => _ = completedTask.Exception,
+                CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
         }
 
         /// <summary>
@@ -155,11 +231,12 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Backup
         /// After the reboot completed, sends a Login, then a PlcRestoreBackup request. <br/>
         /// Uploads again the backup file with the response ticket. <br/> 
         /// When the upload finished, the PLC will reboot again. After that sends a final login request.
+        /// Cancelling the operation cannot roll back a restore already accepted by the PLC.
         /// </remarks>
         /// <param name="userName">Username for re-login</param>
         /// <param name="password">Password for re-login</param>
         /// <param name="restoreFilePath">path to the file to be restored</param>
-        /// <param name="timeOut">timeout for the waithandler => plc to be up again after reboot, etc. - defaults to 3 minutes</param>
+        /// <param name="timeOut">Maximum wait for formatting, upload cleanup, and each reboot phase; defaults to 3 minutes per phase.</param>
         /// <returns>Task</returns>
         /// <exception cref="FileNotFoundException">File at restorefilepath has not been found</exception>
         public void RestoreBackup(string restoreFilePath, string userName, string password, TimeSpan? timeOut = null)
@@ -168,31 +245,44 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Backup
         /// <summary>
         /// Wait for the PLC to finish the reboot
         /// </summary>
-        /// <param name="waitHandler">waithandler to use for conditional waits</param>
-        private async Task WaitForPlcRebootAsync(WaitHandler waitHandler)
+        private async Task WaitForPlcRebootAsync(TimeSpan timeout, CancellationToken cancellationToken)
         {
-            await waitHandler.ForTrueAsync(async () =>
+            await WaitForPingStateAsync(false, timeout, cancellationToken).ConfigureAwait(false);
+            await WaitForPingStateAsync(true, timeout, cancellationToken).ConfigureAwait(false);
+        }
+
+        private async Task WaitForPingStateAsync(bool expectedOnline, TimeSpan timeout, CancellationToken cancellationToken)
+        {
+            using (var timeoutSource = new CancellationTokenSource(timeout))
+            using (var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutSource.Token))
             {
                 try
                 {
-                    await ApiRequestHandler.ApiPingAsync().ConfigureAwait(false);
-                    return false;
+                    while (true)
+                    {
+                        linked.Token.ThrowIfCancellationRequested();
+                        bool online;
+                        try
+                        {
+                            await AwaitUntilCancelledAsync(ApiRequestHandler.ApiPingAsync(linked.Token), linked.Token).ConfigureAwait(false);
+                            online = true;
+                        }
+                        catch (Exception ex) when (!(ex is OutOfMemoryException) && !(ex is StackOverflowException) &&
+                            !(ex is ThreadAbortException) && !linked.IsCancellationRequested)
+                        {
+                            Logger?.LogDebug(ex, "PLC did not respond to ping during restore.");
+                            online = false;
+                        }
+                        if (online == expectedOnline)
+                            return;
+                        await Task.Delay(TimeSpan.FromMilliseconds(50), linked.Token).ConfigureAwait(false);
+                    }
                 }
-                catch (Exception e)
+                catch (OperationCanceledException) when (timeoutSource.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
                 {
-                    if (e is OutOfMemoryException || e is StackOverflowException || e is ThreadAbortException)
-                        throw;
-                    Logger?.LogDebug(e, $"Plc should be rebooting now.");
-                    return true;
+                    throw new TimeoutException($"PLC did not become {(expectedOnline ? "online" : "offline")} within {timeout}; an unresponsive ping may still be running.");
                 }
-            }).ConfigureAwait(false);
-            Logger?.LogDebug("Wait for plc to be pingable again (reboot).");
-            await waitHandler.ForTrueAsync(async () =>
-            {
-                var pingRes = await ApiRequestHandler.ApiPingAsync().ConfigureAwait(false);
-                Logger?.LogDebug(string.Format("Plc pingable again via api pingresult: {0}", pingRes.Result));
-                return true;
-            }).ConfigureAwait(false);
+            }
         }
     }
 }

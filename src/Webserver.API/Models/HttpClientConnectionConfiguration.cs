@@ -6,6 +6,7 @@ using Newtonsoft.Json.Linq;
 using Newtonsoft.Json.Serialization;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Siemens.Simatic.S7.Webserver.API.Models
 {
@@ -152,10 +153,10 @@ namespace Siemens.Simatic.S7.Webserver.API.Models
 
             if (contract != null)
             {
-                foreach (var property in contract.Properties)
+                foreach (var property in contract.Properties.Where(property =>
+                             property.UnderlyingName == nameof(Password)))
                 {
-                    if (property.UnderlyingName == nameof(Password))
-                        json.Remove(property.PropertyName);
+                    json.Remove(property.PropertyName);
                 }
             }
 

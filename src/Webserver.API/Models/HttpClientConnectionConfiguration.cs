@@ -2,8 +2,11 @@
 //
 // SPDX-License-Identifier: MIT
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using Newtonsoft.Json.Serialization;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Siemens.Simatic.S7.Webserver.API.Models
 {
@@ -136,12 +139,28 @@ namespace Siemens.Simatic.S7.Webserver.API.Models
         }
 
         /// <summary>
-        /// Return the Json serialized object
+        /// Return the JSON representation without the password
         /// </summary>
-        /// <returns>Json serialized object</returns>
+        /// <returns>JSON representation of this configuration without its password</returns>
         public override string ToString()
         {
-            return JsonConvert.SerializeObject(this);
+            var configurationWithoutPassword = ShallowCopy();
+            configurationWithoutPassword.Password = null;
+
+            var serializer = JsonSerializer.CreateDefault();
+            var json = JObject.FromObject(configurationWithoutPassword, serializer);
+            var contract = serializer.ContractResolver.ResolveContract(GetType()) as JsonObjectContract;
+
+            if (contract != null)
+            {
+                foreach (var property in contract.Properties.Where(property =>
+                             property.UnderlyingName == nameof(Password)))
+                {
+                    json.Remove(property.PropertyName);
+                }
+            }
+
+            return JsonConvert.SerializeObject(json);
         }
     }
 }

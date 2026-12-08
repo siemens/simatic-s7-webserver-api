@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using Newtonsoft.Json.Serialization;
 using NUnit.Framework;
 using Siemens.Simatic.S7.Webserver.API.Enums;
 using Siemens.Simatic.S7.Webserver.API.Models;
@@ -882,6 +883,54 @@ namespace Webserver.API.UnitTests
                 new HttpClientConnectionConfiguration(null, null, null,TimeSpan.Zero,false,false,false)
             };
             Assert.That(httpClientConnections.SequenceEqual(httpClientConnections2));
+        }
+
+        [Test]
+        public void HttpClientConnectionConfiguration_ToString_OmitsPassword()
+        {
+            const string password = "plc-password";
+            var configuration = new HttpClientConnectionConfiguration(
+                "https://plc.example", "operator", password, TimeSpan.FromMinutes(10), false, false, true);
+
+            var json = JObject.Parse(configuration.ToString());
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(json.Property(nameof(configuration.Password)), Is.Null);
+                Assert.That(configuration.ToString(), Does.Not.Contain(password));
+                Assert.That((string)json[nameof(configuration.Username)], Is.EqualTo("operator"));
+            });
+        }
+
+        [Test]
+        public void HttpClientConnectionConfiguration_ToString_OmitsPasswordWithCamelCaseSettings()
+        {
+            var originalDefaultSettings = JsonConvert.DefaultSettings;
+            const string password = "plc-password";
+
+            try
+            {
+                JsonConvert.DefaultSettings = () => new JsonSerializerSettings
+                {
+                    ContractResolver = new CamelCasePropertyNamesContractResolver()
+                };
+                var configuration = new HttpClientConnectionConfiguration(
+                    "https://plc.example", "operator", password, TimeSpan.FromMinutes(10), false, false, true);
+
+                var output = configuration.ToString();
+                var json = JObject.Parse(output);
+
+                Assert.Multiple(() =>
+                {
+                    Assert.That(json.Property("password"), Is.Null);
+                    Assert.That(output, Does.Not.Contain(password));
+                    Assert.That((string)json["username"], Is.EqualTo("operator"));
+                });
+            }
+            finally
+            {
+                JsonConvert.DefaultSettings = originalDefaultSettings;
+            }
         }
 
         [Test]

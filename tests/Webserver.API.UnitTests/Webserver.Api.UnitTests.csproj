@@ -9,19 +9,9 @@
 		<AssemblyName>Webserver.API.UnitTests</AssemblyName>
 		<RootNamespace>Webserver.API.UnitTests</RootNamespace>
 		<SuppressTfmSupportBuildWarnings>true</SuppressTfmSupportBuildWarnings>
-		<Platforms>AnyCPU</Platforms>
+		<Platforms>AnyCPU;ARM64;x64;x86</Platforms>
 		<SignAssembly>true</SignAssembly>
 		<AssemblyOriginatorKeyFile>..\..\simatic-s7-webserver-api.snk</AssemblyOriginatorKeyFile>
-	</PropertyGroup>
-	
-	<PropertyGroup Condition=" '$(Configuration)' == 'Debug' ">
-		<DebugSymbols>true</DebugSymbols>
-		<DebugType>full</DebugType>
-		<Optimize>false</Optimize>
-		<TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-		<DefineConstants>DEBUG;TRACE</DefineConstants>
-		<ErrorReport>prompt</ErrorReport>
-		<WarningLevel>4</WarningLevel>
 	</PropertyGroup>
 	
 	<ItemGroup>

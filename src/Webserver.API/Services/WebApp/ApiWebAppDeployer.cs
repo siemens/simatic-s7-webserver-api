@@ -44,7 +44,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.WebApp
         /// PathToWebAppDirectory
         /// </summary>
         /// <param name="webApp"><see cref="ApiWebAppData"/> - e.g. from parsed webappdirectory</param>
-        public void Deploy(ApiWebAppData webApp) => DeployAsync(webApp).GetAwaiter().GetResult();
+        public void Deploy(ApiWebAppData webApp) => Task.Run(() => DeployAsync(webApp)).GetAwaiter().GetResult();
         /// <summary>
         /// make very sure the given webapp contains all the data:
         /// Name
@@ -57,44 +57,44 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.WebApp
         public async Task DeployAsync(ApiWebAppData webApp, IProgress<int> progress = null, CancellationToken cancellationToken = default)
         {
             Logger?.LogDebug(string.Format("start deploying webapp: {0} with {1} resources.", webApp.Name, webApp.ApplicationResources.Count));
-            await ApiRequestHandler.WebAppCreateAsync(webApp, cancellationToken);
+            await ApiRequestHandler.WebAppCreateAsync(webApp, cancellationToken).ConfigureAwait(false);
             var progressCounter = 0;
             foreach (var r in webApp.ApplicationResources)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                await ApiResourceHandler.DeployResourceAsync(webApp, r, cancellationToken);
+                await ApiResourceHandler.DeployResourceAsync(webApp, r, cancellationToken).ConfigureAwait(false);
                 progressCounter++;
                 progress?.Report(progressCounter * 100 / webApp.ApplicationResources.Count);
             }
             if (webApp.Not_authorized_page != null)
             {
                 Logger?.LogDebug($"{nameof(Deploy)}: Set: NotAuthorizedPage.");
-                await ApiRequestHandler.WebAppSetNotAuthorizedPageAsync(webApp.Name, webApp.Not_authorized_page, cancellationToken);
+                await ApiRequestHandler.WebAppSetNotAuthorizedPageAsync(webApp.Name, webApp.Not_authorized_page, cancellationToken).ConfigureAwait(false);
             }
             if (webApp.Not_found_page != null)
             {
                 Logger?.LogDebug($"{nameof(Deploy)}: Set: NotFoundPage.");
-                await ApiRequestHandler.WebAppSetNotFoundPageAsync(webApp.Name, webApp.Not_found_page, cancellationToken);
+                await ApiRequestHandler.WebAppSetNotFoundPageAsync(webApp.Name, webApp.Not_found_page, cancellationToken).ConfigureAwait(false);
             }
             if (webApp.Default_page != null)
             {
                 Logger?.LogDebug($"{nameof(Deploy)}: Set: DefaultPage.");
-                await ApiRequestHandler.WebAppSetDefaultPageAsync(webApp.Name, webApp.Default_page, cancellationToken);
+                await ApiRequestHandler.WebAppSetDefaultPageAsync(webApp.Name, webApp.Default_page, cancellationToken).ConfigureAwait(false);
             }
             if (webApp.State != Enums.ApiWebAppState.None)
             {
                 Logger?.LogDebug($"{nameof(Deploy)}: set State");
-                await ApiRequestHandler.WebAppSetStateAsync(webApp.Name, webApp.State, cancellationToken);
+                await ApiRequestHandler.WebAppSetStateAsync(webApp.Name, webApp.State, cancellationToken).ConfigureAwait(false);
             }
             if (webApp.Redirect_mode != Enums.ApiWebAppRedirectMode.None)
             {
                 Logger?.LogDebug($"{nameof(Deploy)}: set UrlRedirectMode");
-                await ApiRequestHandler.ApiWebAppSetUrlRedirectModeAsync(webApp.Name, webApp.Redirect_mode, cancellationToken);
+                await ApiRequestHandler.ApiWebAppSetUrlRedirectModeAsync(webApp.Name, webApp.Redirect_mode, cancellationToken).ConfigureAwait(false);
             }
             if (webApp.Version != null)
             {
                 Logger?.LogDebug($"{nameof(Deploy)}: set Version");
-                await ApiRequestHandler.ApiWebAppSetVersionAsync(webApp.Name, webApp.Version, cancellationToken);
+                await ApiRequestHandler.ApiWebAppSetVersionAsync(webApp.Name, webApp.Version, cancellationToken).ConfigureAwait(false);
             }
             Logger?.LogInformation($"successfully deployed webapp: {webApp.Name} with {webApp.ApplicationResources.Count} resources and set configured pages accordingly.");
         }
@@ -114,7 +114,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.WebApp
         /// <param name="amountOfTriesForResourceDeployment">optional parameter:
         /// used to determine whether the deployer should retry a upload and compare of the resources found or give up right away (default)
         /// </param>
-        public void DeployOrUpdate(ApiWebAppData webApp, int amountOfTriesForResourceDeployment = 1) => DeployOrUpdateAsync(webApp, amountOfTriesForResourceDeployment).GetAwaiter().GetResult();
+        public void DeployOrUpdate(ApiWebAppData webApp, int amountOfTriesForResourceDeployment = 1) => Task.Run(() => DeployOrUpdateAsync(webApp, amountOfTriesForResourceDeployment)).GetAwaiter().GetResult();
 
         /// <summary>
         /// make very sure the given webapp contains all the data:
@@ -135,16 +135,16 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.WebApp
         /// <param name="cancellationToken">Enables the method to terminate its operation if a cancellation is requested from it's CancellationTokenSource.</param>
         public async Task DeployOrUpdateAsync(ApiWebAppData webApp, int amountOfTriesForResourceDeployment = 1, IProgress<int> progress = null, CancellationToken cancellationToken = default)
         {
-            var webApps = await ApiRequestHandler.WebAppBrowseAsync(cancellationToken: cancellationToken);
+            var webApps = await ApiRequestHandler.WebAppBrowseAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
             if (!webApps.Result.Applications.Any(el => el.Name == webApp.Name))
             {
-                await DeployAsync(webApp, progress, cancellationToken);
+                await DeployAsync(webApp, progress, cancellationToken).ConfigureAwait(false);
             }
             else
             {
                 Logger?.LogInformation($"Start {nameof(DeployOrUpdate)} for webApp: {webApp.Name}");
                 // check for changes!
-                var browseResourcesResponse = await ApiRequestHandler.WebAppBrowseResourcesAsync(webApp, cancellationToken: cancellationToken);
+                var browseResourcesResponse = await ApiRequestHandler.WebAppBrowseResourcesAsync(webApp, cancellationToken: cancellationToken).ConfigureAwait(false);
                 var browsedResources = browseResourcesResponse.Result.Resources;
                 var appOrdered = webApp.ApplicationResources.OrderBy(el => el.Name).ToList();
                 var browsedOrdered = browsedResources.OrderBy(el => el.Name).ToList();
@@ -174,7 +174,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.WebApp
                     foreach (ApiWebAppResource r in browsedExceptApp)
                     {
                         Logger?.LogDebug(string.Format("{0}: start deleting: {1} resources.", nameof(DeployOrUpdate), browsedExceptApp.Count));
-                        await ApiRequestHandler.WebAppDeleteResourceAsync(webApp.Name, r.Name, cancellationToken);
+                        await ApiRequestHandler.WebAppDeleteResourceAsync(webApp.Name, r.Name, cancellationToken).ConfigureAwait(false);
                     }
                     if (browsedExceptApp.Count != 0)
                     {
@@ -187,7 +187,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.WebApp
                         cancellationToken.ThrowIfCancellationRequested();
                         try
                         {
-                            await ApiResourceHandler.DeployResourceAsync(webApp, r, cancellationToken);
+                            await ApiResourceHandler.DeployResourceAsync(webApp, r, cancellationToken).ConfigureAwait(false);
                             progressCounter++;
                             progress?.Report(progressCounter * 100 / appExceptBrowsed.Count);
                         }
@@ -200,7 +200,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.WebApp
                     {
                         Logger?.LogDebug($"{nameof(DeployOrUpdate)}: done uploading resources.");
                     }
-                    browseResourcesResponse = await ApiRequestHandler.WebAppBrowseResourcesAsync(webApp, cancellationToken: cancellationToken);
+                    browseResourcesResponse = await ApiRequestHandler.WebAppBrowseResourcesAsync(webApp, cancellationToken: cancellationToken).ConfigureAwait(false);
                     browsedResources = browseResourcesResponse.Result.Resources;
                     browsedOrdered = browsedResources.OrderBy(el => el.Name).ToList();
                     browsedExceptApp = browsedOrdered.Except(appOrdered).ToList();
@@ -219,7 +219,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.WebApp
                         $"Resources found that were not expected to be on the app:{browsedThatShouldntBe}{Environment.NewLine}" +
                         $"Resources that were expected to be on the app but are missing:{missing}");
                 }
-                var browsedWebAppResp = await ApiRequestHandler.WebAppBrowseAsync(webApp, cancellationToken);
+                var browsedWebAppResp = await ApiRequestHandler.WebAppBrowseAsync(webApp, cancellationToken).ConfigureAwait(false);
                 ApiWebAppData browsedWebApp = browsedWebAppResp.Result.Applications.First();
                 if (!browsedWebApp.Equals(webApp))
                 {
@@ -227,22 +227,22 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.WebApp
                     if (browsedWebApp.Not_authorized_page != webApp.Not_authorized_page)
                     {
                         Logger?.LogDebug($"{nameof(DeployOrUpdate)}: set NotAuthorizedPage");
-                        await ApiRequestHandler.WebAppSetNotAuthorizedPageAsync(webApp.Name, webApp.Not_authorized_page, cancellationToken);
+                        await ApiRequestHandler.WebAppSetNotAuthorizedPageAsync(webApp.Name, webApp.Not_authorized_page, cancellationToken).ConfigureAwait(false);
                     }
                     if (browsedWebApp.Not_found_page != webApp.Not_found_page)
                     {
                         Logger?.LogDebug($"{nameof(DeployOrUpdate)}: set NotFoundPage");
-                        await ApiRequestHandler.WebAppSetNotFoundPageAsync(webApp.Name, webApp.Not_found_page, cancellationToken);
+                        await ApiRequestHandler.WebAppSetNotFoundPageAsync(webApp.Name, webApp.Not_found_page, cancellationToken).ConfigureAwait(false);
                     }
                     if (browsedWebApp.Default_page != webApp.Default_page)
                     {
                         Logger?.LogDebug($"{nameof(DeployOrUpdate)}: set DefaultPage");
-                        await ApiRequestHandler.WebAppSetDefaultPageAsync(webApp.Name, webApp.Default_page, cancellationToken);
+                        await ApiRequestHandler.WebAppSetDefaultPageAsync(webApp.Name, webApp.Default_page, cancellationToken).ConfigureAwait(false);
                     }
                     if (browsedWebApp.State != webApp.State)
                     {
                         Logger?.LogDebug($"{nameof(DeployOrUpdate)}: set State");
-                        await ApiRequestHandler.WebAppSetStateAsync(webApp.Name, webApp.State, cancellationToken);
+                        await ApiRequestHandler.WebAppSetStateAsync(webApp.Name, webApp.State, cancellationToken).ConfigureAwait(false);
                     }
                     if (browsedWebApp.Redirect_mode != webApp.Redirect_mode)
                     {
@@ -254,7 +254,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.WebApp
                         Logger?.LogDebug($"{nameof(DeployOrUpdate)}: set RedirectMode");
                         try
                         {
-                            await ApiRequestHandler.ApiWebAppSetUrlRedirectModeAsync(webApp.Name, webApp.Redirect_mode, cancellationToken);
+                            await ApiRequestHandler.ApiWebAppSetUrlRedirectModeAsync(webApp.Name, webApp.Redirect_mode, cancellationToken).ConfigureAwait(false);
                         }
                         catch (ApiNotAcceptedException e)
                         {
@@ -266,9 +266,9 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.WebApp
                     if (browsedWebApp.Version != webApp.Version)
                     {
                         Logger?.LogDebug($"{nameof(DeployOrUpdate)}: set Version");
-                        await ApiRequestHandler.ApiWebAppSetVersionAsync(webApp.Name, webApp.Version, cancellationToken);
+                        await ApiRequestHandler.ApiWebAppSetVersionAsync(webApp.Name, webApp.Version, cancellationToken).ConfigureAwait(false);
                     }
-                    browsedWebAppResp = await ApiRequestHandler.WebAppBrowseAsync(webApp, cancellationToken);
+                    browsedWebAppResp = await ApiRequestHandler.WebAppBrowseAsync(webApp, cancellationToken).ConfigureAwait(false);
                     browsedWebApp = browsedWebAppResp.Result.Applications.First();
                     if (!browsedWebApp.Equals(webApp))
                     {

@@ -1,6 +1,6 @@
 ![1518F](./docs/screens/1518F.png)
 # WebserverApi Client Library for .NET
-This package targets .NET Framework 4.8, .NET Standard 2.0, and .NET 8.0, 9.0, and 10.0. NuGet may select a compatible package asset for other frameworks; those are not additional target-specific builds. The library provides methods for calling the PLC Webserver API using HttpClient.
+This package targets .NET Framework 4.8, .NET Standard 2.0, and .NET 10.0 and 11.0. NuGet may select a compatible package asset for other frameworks; those are not additional target-specific builds. The library provides methods for calling the PLC Webserver API using HttpClient.
 
 * Package name: **Siemens.Simatic.S7.Webserver.API**
 
@@ -11,6 +11,7 @@ This package targets .NET Framework 4.8, .NET Standard 2.0, and .NET 8.0, 9.0, a
 - [Introduction](#introduction)
   - [Overview](#overview)
   - [Functionality](#functionality)
+    - [Feature guides](#feature-guides)
   - [Dependencies](#dependencies)
 - [Engineering](#engineering)
   - [Hardware setup](#hardware-setup)
@@ -60,16 +61,143 @@ So generally all available methods of the S7 Web API can be called easily withou
     * ApiFileResourceBuilder: Build an ApiFileResource from the path to a local resource (e.g. windows file)
     * ApiDirectoryBuilder: Build a directory containing multiple files from a given ApiDirectoryBuilderConfiguration
     * ApiFileHandler: Take care of Upload/Download of a file
-    * ApiDirectoryHandler: Browse, deploy, update, and delete directory resources on the PLC; directory download and delta download are not implemented
+    * ApiDirectoryHandler: Browse, deploy, update, delete, and download file or directory resources; comparison-based download is not implemented
 * Backups
     * ApiBackupHandler: Download/Restore a backup
 * Modules
     * ModulesBrowser: Get all available modules.
+    * ApiFirmwareUpdater: Update the firmware of one, several or all modules of the station.
+    * ApiStationInfoProvider: Read-only overview of the station (modules with IM0, interface settings, active connections).
 
 ## Functionality
 The Functionalities come together in the [ApiHttpClientRequestHandler](#apihttpclientrequesthandler) that implements the IAsyncApiRequesthandler (and also in any implementation of the IApiRequestHandler - not given by example). 
 
 Further examples of usage are also provided in the UnitTests of the component.
+
+To download a PLC file or directory, use the directory handler returned by the service factory:
+
+```csharp
+using Siemens.Simatic.S7.Webserver.API.Services.FileHandling;
+
+var directoryHandler = serviceFactory.GetApiDirectoryHandler(requestHandler);
+await directoryHandler.DownloadAsync(resource, @"C:\Downloads");
+```
+
+The destination directory is created if it does not exist, unless
+`createDirectoryIfNotExists: false` is specified. The destination tree and its path components
+must be trusted and protected from untrusted changes
+during the download. Directories are browsed recursively and created
+under the destination, including empty directories. Existing files cause an exception unless
+`overwriteExistingFiles: true` is specified; unrelated local files are not deleted. A failure or
+cancellation can leave previously downloaded files in place. For the PLC root, use a directory
+resource named `/` or an empty string. Custom `IApiDirectoryHandler` implementations must
+implement the `Download` and `DownloadAsync` methods.
+
+### Feature guides
+
+The request handler exposes more than the examples in this README. Use these guides for
+task-oriented workflows and important PLC-side behavior:
+
+* [PLC operations and backups](docs/plc-operations-and-backups.md): operating mode, system
+  time, runtime and memory information, and backup/restore.
+* [Alarms and diagnostics](docs/alarms-and-diagnostics.md): alarms, diagnostic-buffer entries,
+  syslog, and related communication diagnostics.
+* [Connection, authentication, and tickets](docs/connection-authentication-and-tickets.md):
+  TLS trust, login, WebApp cookies, and ticket transfers.
+
+The available methods and required permissions depend on the PLC model, firmware, and user
+configuration. Use `ApiBrowseAsync()` to inspect the methods exposed by the connected PLC and
+consult the matching Webserver manual before operating on a live controller.
+
+The request handler supports `Communication.ReadDnsClientSettings`,
+`Communication.ReadInterfaceSettings`, `Communication.ReadConnectionResources`, and
+`Communication.ReadActiveConnections`. The last method requires a `CultureInfo` for
+the requested response language. Interface settings require the interface hardware ID.
+These diagnostic methods require the PLC's `read_diagnostics` authorization.
+Their data models use value equality, including ordered, null-aware array comparisons.
+Because the models are mutable, avoid changing them while they are used as hash keys.
+The address models provide methods that convert the returned byte arrays,
+e.g. `address.GetIPAddress()`, `GetSubnetMask()`, `GetRouterAddress()` (`System.Net.IPAddress`) and
+`ethernet.GetMacAddress()` (`PhysicalAddress`); they return null if the address is not part of the response.
+
+`ModulesUpdateFirmwareAsync(hwid)` initiates an update and returns a ticket ID; upload the
+firmware file using `IApiTicketHandler.HandleUploadAsync(ticketId, filePath)`. The PLC
+requires `update_firmware` authorization and the documented operating conditions.
+PLCSIM Advanced does not actually perform firmware updates.
+
+For convenience, `IApiFirmwareUpdater` (available via `ApiStandardServiceFactory.GetApiFirmwareUpdater`)
+does all of this in one call. It checks that the file exists before an update is initiated,
+uploads the file, checks that the ticket completed, and always closes the ticket:
+
+```csharp
+var firmwareUpdater = serviceFactory.GetApiFirmwareUpdater(requestHandler);
+var ticket = await firmwareUpdater.UpdateFirmwareAsync(hwid, @"C:\Firmware\update.upd");
+```
+
+To update several modules, `UpdateAllFirmwareAsync` browses all modules and asks a selector
+for the firmware file of each module that supports a firmware update (return `null` to skip it).
+All selected files are checked before the first update starts. The modules are updated one at a
+time, with the CPU last because it restarts. A failed update doesn't stop the others; check
+`Succeeded` and `Exception` on each `ApiFirmwareUpdateResult`:
+
+```csharp
+var results = await firmwareUpdater.UpdateAllFirmwareAsync(module =>
+    module.Name == "DI 32x24VDC HF" ? new FileInfo(@"C:\Firmware\di32.upd") : null);
+foreach (var result in results.Where(r => !r.Succeeded))
+{
+    Console.WriteLine(result);
+}
+```
+
+`UpdateAllFirmwareFromDirectoryAsync(directory)` (a path or a `DirectoryInfo`) picks the files for you. For each module that supports
+a firmware update, it reads the actual order number (IM0) and selects the `*.upd` file in
+the directory whose name contains that order number. Only the top level is searched unless you pass
+`SearchOption.AllDirectories`. Spaces, dashes and case are ignored, so
+`6ES7 518-4AP00-0AB0` matches `6ES7518-4AP00-0AB0_V03.01.00.upd`. Modules without a matching file, or
+whose order number can't be read, are skipped. If several files match the same module, an
+`InvalidOperationException` is thrown before any update starts, so keep only one version per module in the searched folders:
+
+```csharp
+var results = await firmwareUpdater.UpdateAllFirmwareFromDirectoryAsync(@"C:\Firmware");
+var resultsIncludingSubfolders = await firmwareUpdater.UpdateAllFirmwareFromDirectoryAsync(@"C:\Firmware", SearchOption.AllDirectories);
+```
+
+The updater never changes the PLC operating mode. If the update requires STOP, put the PLC
+in STOP yourself first; otherwise the PLC rejects the request (e.g. error 702, wrong operating mode).
+`IApiServiceFactory` exposes `GetApiFirmwareUpdater`; third-party implementations must implement this member.
+
+`IApiStationInfoProvider` (available via `ApiStandardServiceFactory.GetApiStationInfoProvider`) gives a
+read-only overview of the PLC's own station. It doesn't cover other devices on the network.
+`GetModulesAsync` returns the module tree with the actual identification
+data (IM0: order number, serial number, firmware version) of every module and the settings of every
+PROFINET interface. `GetInterfacesAsync` reads only the interfaces. `GetStationInfoAsync(language)` combines the
+module tree with the active connections. Errors the PLC reports for a single read (e.g. a module without IM0
+support or a missing permission) don't stop the overview; they are stored on the affected entry
+(`IdentificationException`, `Interface.Exception`, `ModulesException`, `ActiveConnectionsException`):
+
+```csharp
+var stationInfoProvider = serviceFactory.GetApiStationInfoProvider(requestHandler);
+var stationInfo = await stationInfoProvider.GetStationInfoAsync(new CultureInfo("en-US"));
+Console.WriteLine(stationInfo); // one line per module, its interface settings and the number of active connections
+foreach (var module in stationInfo.GetAllModules().Where(m => m.Identification != null))
+{
+    Console.WriteLine($"{module.Module.Name}: {module.Identification.OrderNumber} {module.Identification.SoftwareRevision}");
+}
+```
+
+`IApiServiceFactory` also exposes `GetApiStationInfoProvider`.
+
+The methods are available through `IApiRequestHandler` and `IApiRequestFactory`.
+Third-party implementations of these interfaces must implement these methods.
+For an R/H CPU, pass
+`ApiPlcRedundancyId.RedundancyId_1` or `RedundancyId_2` to
+`PlcReadLoadMemoryInformationAsync`; omit it for a non-redundant CPU.
+
+Synchronous convenience methods run their asynchronous operation on the thread pool and block
+until it completes. Prefer the async methods in UI and other asynchronous code. Library
+continuations and callbacks may run outside the caller's synchronization context; callbacks
+that access UI state must marshal to the UI thread (for example, using `Progress<T>` created
+on that thread).
 
 ## Dependencies
 Package Name | Nuget Package URL | Project URL(s)
@@ -111,17 +239,12 @@ foreach(var method in apiBrowseResponse.Result)
     Console.WriteLine(method.Name);
 }
 ```
-**Hint**: The PLC Certificate is by default not accepted by your PC - therefor you have to either download and store the certificate in the trusted root ca certificates (preferably!) or implement the validation callback for your system - a "plain" check for => true is not good practice but it will get you started in case you dont want to download and install the certificate.
-```cs
-...
-using System.Net;
-...
-// For .net48
-ServicePointManager.ServerCertificateValidationCallback += (sender, certificate, chain, sslPolicyErrors) => true;
-// For .NET 8.0 and greater (the package's net8.0+ targets)
-Siemens.Simatic.S7.Webserver.API.Services.ServerCertificateCallback.CertificateCallback = (sender, cert, chain, sslPolicyErrors) => true;
-```
-Of course you can also implement a check for the sender and so on.
+**TLS certificate validation:** Keep normal certificate validation enabled. If the PLC certificate
+is not trusted, install the PLC certificate or its issuing CA in the appropriate trust store.
+Do not use a callback that accepts every certificate. If a custom validator is necessary, it must
+validate the expected PLC identity and approved certificate; see the
+[connection guide](docs/connection-authentication-and-tickets.md) for the callback scope and
+authentication details.
 ## WebApps
 ![Gif_WebApp](./docs/screens/Gif_WebApp.gif)
 For the PLC WebApps Further Comfort can be accomplished by using the ApiWebAppData and ApiWebAppResource implementations:
@@ -231,7 +354,7 @@ foreach(var child in myPlcProgramDataBlock.Children)
 {
     child.Parents = new List<ApiPlcProgramData>() { myPlcProgramDataBlock };
 }
-// now we want to read the value of a variable called "Bool":
+// Read the value of a variable called "Bool":
 var myBool = myPlcProgramDataBlock.Children.First(el => el.Name == "Bool");
 myBool.Value = (await requestHandler.PlcProgramReadAsync<bool>(myBool)).Result;
 Console.WriteLine(myBool.Value);
@@ -240,6 +363,14 @@ await requestHandler.PlcProgramWriteAsync(myBool, true);
 // and read the value again:
 myBool.Value = (await requestHandler.PlcProgramReadAsync<bool>(myBool)).Result;
 Console.WriteLine(myBool.Value);
+```
+To browse a full symbolic path and have the library populate the metadata-rich parent chain, use
+`PlcProgramBrowseByPathAsync` on `IApiPlcProgramHandler`. It sends one `PlcProgram.Browse` request per path prefix in a bulk
+operation and connects each returned item through `Parents` and `Children`. The path parser
+respects quoted names and array indices:
+```cs
+var plcProgramHandler = serviceFactory.GetPlcProgramHandler(requestHandler);
+var day = await plcProgramHandler.PlcProgramBrowseByPathAsync("\"DataTypes\".\"DTL\".\"DAY\"");
 ```
 
 ## Modules
@@ -277,12 +408,13 @@ Plc Version (S7-1500 + RH) | Client Library Version | S7-1200 G2 | S7-1200
 3.1.x                      | 2.2.x                  |            | 4.7.x
 4.0.x                      | 3.0.x                  | 1.0.x      | 
 4.1.x                      | 3.3.x                  | 4.1.x      | 
+4.2.x                      | 3.3.110 (+x)           | 4.2.x      | 
 
-**Hint**: This Library supports more API calls than the current S7-1200 (G2) does - the S7-1200 (G2) will likely(!) support the API calls of last version of the s7-1500 but this does NOT necessarily have to be the case - for details please always check the manual for the according version.
+**Hint**: API availability can differ between the library and PLC models. The S7-1200 (G2) may support API calls available on S7-1500 CPUs, but support depends on firmware. Consult the manual for the relevant firmware version.
 
 # Limitations
 
-Currently some Features are not implemented yet. Check out the [Issues](https://github.com/siemens/simatic-s7-webserver-api/issues) to get further information about open issues.
+For outstanding limitations and feature requests, see the [issue tracker](https://github.com/siemens/simatic-s7-webserver-api/issues).
 
 # OPC UA or Web API?
 

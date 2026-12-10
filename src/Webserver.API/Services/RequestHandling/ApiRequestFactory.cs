@@ -1454,6 +1454,29 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
             return new ApiRequest("Communication.ReadProtocolResources", jsonRpcReq, idReq);
         }
 
+        /// <inheritdoc />
+        public virtual IApiRequest GetCommunicationReadDnsClientSettingsRequest(string jsonRpc = null, string id = null)
+            => GetIApiRequest("Communication.ReadDnsClientSettings", null, jsonRpc, id);
+
+        /// <inheritdoc />
+        public virtual IApiRequest GetCommunicationReadInterfaceSettingsRequest(uint hwid, string jsonRpc = null, string id = null)
+            => GetIApiRequest("Communication.ReadInterfaceSettings", new Dictionary<string, object> { { "hwid", hwid } }, jsonRpc, id);
+
+        /// <inheritdoc />
+        public virtual IApiRequest GetCommunicationReadConnectionResourcesRequest(string jsonRpc = null, string id = null)
+            => GetIApiRequest("Communication.ReadConnectionResources", null, jsonRpc, id);
+
+        /// <inheritdoc />
+        public virtual IApiRequest GetCommunicationReadActiveConnectionsRequest(CultureInfo language, string jsonRpc = null, string id = null)
+        {
+            if (language == null) throw new ArgumentNullException(nameof(language));
+            return GetIApiRequest("Communication.ReadActiveConnections", new Dictionary<string, object> { { "language", language.Name } }, jsonRpc, id);
+        }
+
+        /// <inheritdoc />
+        public virtual IApiRequest GetModulesUpdateFirmwareRequest(uint hwid, string jsonRpc = null, string id = null)
+            => GetIApiRequest("Modules.UpdateFirmware", new Dictionary<string, object> { { "hwid", hwid } }, jsonRpc, id);
+
         /// <summary>
         /// Get a Modules.Browse request
         /// </summary>

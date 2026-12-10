@@ -1,4 +1,4 @@
-﻿// Copyright (c) 2026, Siemens AG
+// Copyright (c) 2026, Siemens AG
 //
 // SPDX-License-Identifier: MIT
 using Microsoft.Extensions.Logging;
@@ -8,11 +8,13 @@ using Siemens.Simatic.S7.Webserver.API.Enums;
 using Siemens.Simatic.S7.Webserver.API.Models;
 using Siemens.Simatic.S7.Webserver.API.Models.Responses;
 using Siemens.Simatic.S7.Webserver.API.Services.Backup;
+using Siemens.Simatic.S7.Webserver.API.Services.DiagnosticBuffer;
 using Siemens.Simatic.S7.Webserver.API.Services.FileHandling;
 using Siemens.Simatic.S7.Webserver.API.Services.IdGenerator;
 using Siemens.Simatic.S7.Webserver.API.Services.Modules;
 using Siemens.Simatic.S7.Webserver.API.Services.PlcProgram;
 using Siemens.Simatic.S7.Webserver.API.Services.RequestHandling;
+using Siemens.Simatic.S7.Webserver.API.Services.Syslog;
 using Siemens.Simatic.S7.Webserver.API.Services.Ticketing;
 using Siemens.Simatic.S7.Webserver.API.Services.WebApp;
 using System;
@@ -83,7 +85,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services
         /// <returns>an authorized httpclient (client with header value x-auth-token set)</returns>
         public async Task<HttpClient> GetHttpClientAsync(string baseAddress, string username, string password, CancellationToken cancellationToken = default)
         {
-            return (await GetHttpClientBaseAsync(GetConnectionConfiguration(baseAddress, username, password), cancellationToken: cancellationToken)).HttpClient;
+            return (await GetHttpClientBaseAsync(GetConnectionConfiguration(baseAddress, username, password), cancellationToken: cancellationToken).ConfigureAwait(false)).HttpClient;
         }
 
         /// <summary>
@@ -97,7 +99,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services
         /// <returns>an authorized httpclient (client with header value x-auth-token set)</returns>
         public async Task<HttpClient> GetHttpClientAsync(string baseAddress, string username, string password, ApiAuthenticationMode loginMode, CancellationToken cancellationToken = default)
         {
-            return (await GetHttpClientBaseAsync(GetConnectionConfiguration(baseAddress, username, password), loginMode, cancellationToken: cancellationToken)).HttpClient;
+            return (await GetHttpClientBaseAsync(GetConnectionConfiguration(baseAddress, username, password), loginMode, cancellationToken: cancellationToken).ConfigureAwait(false)).HttpClient;
         }
 
         /// <summary>
@@ -109,7 +111,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services
         /// <param name="loginMode">The mode defines where the login shall be performed. All available modes supported by API method Api.GetAuthenticationMode can be passed. </param>
         /// <returns>an authorized httpclient (client with header value x-auth-token set)</returns>
         public HttpClient GetHttpClient(string baseAddress, string username, string password, ApiAuthenticationMode loginMode)
-            => GetHttpClientAsync(baseAddress, username, password, loginMode).GetAwaiter().GetResult();
+            => Task.Run(() => GetHttpClientAsync(baseAddress, username, password, loginMode)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Get an httpclient using standard values for <see cref="HttpClientConnectionConfiguration"/>
@@ -119,7 +121,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services
         /// <param name="password">password to login with</param>
         /// <returns>an authorized httpclient (client with header value x-auth-token set)</returns>
         public HttpClient GetHttpClient(string baseAddress, string username, string password)
-            => GetHttpClientAsync(baseAddress, username, password).GetAwaiter().GetResult();
+            => Task.Run(() => GetHttpClientAsync(baseAddress, username, password)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Get a <see cref="HttpClientConnectionConfiguration"/> using standard values for timeout, connectionclose, 
@@ -147,7 +149,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services
         /// <returns>an authorized httpclient (client with header value x-auth-token set) and the according webappcookie</returns>
         public async Task<HttpClientAndWebAppCookie> GetHttpClientAsync(string baseAddress, string username, string password, ApiAuthenticationMode loginMode, bool include_web_application_cookie, CancellationToken cancellationToken = default)
         {
-            return await GetHttpClientBaseAsync(GetConnectionConfiguration(baseAddress, username, password), loginMode, include_web_application_cookie, cancellationToken);
+            return await GetHttpClientBaseAsync(GetConnectionConfiguration(baseAddress, username, password), loginMode, include_web_application_cookie, cancellationToken).ConfigureAwait(false);
         }
 
         /// <summary>
@@ -161,7 +163,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services
         /// <returns>an authorized httpclient (client with header value x-auth-token set) and the according webappcookie</returns>
         public async Task<HttpClientAndWebAppCookie> GetHttpClientAsync(string baseAddress, string username, string password, bool include_web_application_cookie, CancellationToken cancellationToken = default)
         {
-            return await GetHttpClientBaseAsync(GetConnectionConfiguration(baseAddress, username, password), include_web_application_cookie: include_web_application_cookie, cancellationToken: cancellationToken);
+            return await GetHttpClientBaseAsync(GetConnectionConfiguration(baseAddress, username, password), include_web_application_cookie: include_web_application_cookie, cancellationToken: cancellationToken).ConfigureAwait(false);
         }
 
         /// <summary>
@@ -174,7 +176,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services
         /// <param name="include_web_application_cookie">bool used to determine if the response should include a valid application cookie value for protected pages access</param>
         /// <returns>an authorized httpclient (client with header value x-auth-token set) and the according webappcookie</returns>
         public HttpClientAndWebAppCookie GetHttpClient(string baseAddress, string username, string password, ApiAuthenticationMode loginMode, bool include_web_application_cookie)
-            => GetHttpClientAsync(baseAddress, username, password, loginMode, include_web_application_cookie).GetAwaiter().GetResult();
+            => Task.Run(() => GetHttpClientAsync(baseAddress, username, password, loginMode, include_web_application_cookie)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Get an httpclient and a webappcookie (for accessing userdefined web pages) using the given <see cref="HttpClientConnectionConfiguration"/> 
@@ -219,11 +221,11 @@ namespace Siemens.Simatic.S7.Webserver.API.Services
             {
                 request_body.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
 
-                using (var response = await httpClient.PostAsync("api/jsonrpc", request_body, cancellationToken))
+                using (var response = await httpClient.PostAsync("api/jsonrpc", request_body, cancellationToken).ConfigureAwait(false))
                 {
                     // send the request and check for errors
                     _apiResponseChecker.CheckHttpResponseForErrors(response, apiLoginRequestString);
-                    var respString = await response.Content.ReadAsStringAsync();
+                    var respString = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
                     _apiResponseChecker.CheckResponseStringForErros(respString, apiLoginRequestString);
                     var apiLoginResponse = JsonConvert.DeserializeObject<ApiLoginResponse>(respString);
                     if (apiLoginResponse.Id != apiLoginRequest.Id)
@@ -255,7 +257,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services
         /// <param name="include_web_application_cookie">bool used to determine if the response should include a valid application cookie value for protected pages access</param>
         /// <returns>an authorized httpclient (client with header value x-auth-token set) and the according webappcookie</returns>
         public HttpClientAndWebAppCookie GetHttpClient(HttpClientConnectionConfiguration connectionConfiguration, bool include_web_application_cookie)
-            => GetHttpClientBaseAsync(connectionConfiguration, null, include_web_application_cookie).GetAwaiter().GetResult();
+            => Task.Run(() => GetHttpClientBaseAsync(connectionConfiguration, null, include_web_application_cookie)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Get an httpclient and a webappcookie (for accessing userdefined web pages) using the given <see cref="HttpClientConnectionConfiguration"/> 
@@ -265,7 +267,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services
         /// <param name="include_web_application_cookie">bool used to determine if the response should include a valid application cookie value for protected pages access</param>
         /// <returns>an authorized httpclient (client with header value x-auth-token set) and the according webappcookie</returns>
         public HttpClientAndWebAppCookie GetHttpClient(HttpClientConnectionConfiguration connectionConfiguration, ApiAuthenticationMode loginMode, bool include_web_application_cookie)
-            => GetHttpClientBaseAsync(connectionConfiguration, loginMode, include_web_application_cookie).GetAwaiter().GetResult();
+            => Task.Run(() => GetHttpClientBaseAsync(connectionConfiguration, loginMode, include_web_application_cookie)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Get an httpclient using the given <see cref="HttpClientConnectionConfiguration"/> 
@@ -273,7 +275,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services
         /// <param name="connectionConfiguration">Connection Configuration which should contains the base address, username, passwort etc.</param>
         /// <returns>an authorized httpclient (client with header value x-auth-token set)</returns>
         public HttpClient GetHttpClient(HttpClientConnectionConfiguration connectionConfiguration)
-            => (GetHttpClientBaseAsync(connectionConfiguration).GetAwaiter().GetResult()).HttpClient;
+            => (Task.Run(() => GetHttpClientBaseAsync(connectionConfiguration)).GetAwaiter().GetResult()).HttpClient;
         /// <summary>
         /// Get an httpclient using the given <see cref="HttpClientConnectionConfiguration"/> 
         /// </summary>
@@ -281,7 +283,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services
         /// <param name="loginMode">The mode defines where the login shall be performed. All available modes supported by API method Api.GetAuthenticationMode can be passed. </param>
         /// <returns>an authorized httpclient (client with header value x-auth-token set)</returns>
         public HttpClient GetHttpClient(HttpClientConnectionConfiguration connectionConfiguration, ApiAuthenticationMode loginMode)
-            => (GetHttpClientBaseAsync(connectionConfiguration, loginMode).GetAwaiter().GetResult()).HttpClient;
+            => (Task.Run(() => GetHttpClientBaseAsync(connectionConfiguration, loginMode)).GetAwaiter().GetResult()).HttpClient;
 
         /// <summary>
         /// Get an <see cref="ApiHttpClientRequestHandler"/> using standard values for <see cref="HttpClientConnectionConfiguration"/> 
@@ -293,9 +295,9 @@ namespace Siemens.Simatic.S7.Webserver.API.Services
         /// <returns>A usable and authenticated <see cref="ApiHttpClientRequestHandler"/></returns>
         public async Task<IApiRequestHandler> GetApiHttpClientRequestHandlerAsync(string baseAddress, string username, string password, CancellationToken cancellationToken = default)
         {
-            var httpClient = await GetHttpClientAsync(baseAddress, username, password, cancellationToken);
+            var httpClient = await GetHttpClientAsync(baseAddress, username, password, cancellationToken).ConfigureAwait(false);
             var result = new ApiHttpClientRequestHandler(httpClient, _apiRequestFactory, _apiResponseChecker, _apiRequestSplitter, _logger);
-            await result.InitAsync();
+            await result.InitAsync().ConfigureAwait(false);
             return result;
         }
 
@@ -310,9 +312,9 @@ namespace Siemens.Simatic.S7.Webserver.API.Services
         /// <returns>A usable and authenticated <see cref="ApiHttpClientRequestHandler"/></returns>
         public async Task<IApiRequestHandler> GetApiHttpClientRequestHandlerAsync(string baseAddress, string username, string password, ApiAuthenticationMode loginMode, CancellationToken cancellationToken = default)
         {
-            var httpClient = await GetHttpClientAsync(baseAddress, username, password, loginMode, cancellationToken);
+            var httpClient = await GetHttpClientAsync(baseAddress, username, password, loginMode, cancellationToken).ConfigureAwait(false);
             var result = new ApiHttpClientRequestHandler(httpClient, _apiRequestFactory, _apiResponseChecker, _apiRequestSplitter, _logger);
-            await result.InitAsync();
+            await result.InitAsync().ConfigureAwait(false);
             return result;
         }
 
@@ -324,7 +326,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services
         /// <param name="password">password to login with</param>
         /// <returns>A usable and authenticated <see cref="ApiHttpClientRequestHandler"/></returns>
         public IApiRequestHandler GetApiHttpClientRequestHandler(string baseAddress, string username, string password)
-            => GetApiHttpClientRequestHandlerAsync(baseAddress, username, password).GetAwaiter().GetResult();
+            => Task.Run(() => GetApiHttpClientRequestHandlerAsync(baseAddress, username, password)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Get an <see cref="ApiHttpClientRequestHandler"/> using standard values for <see cref="HttpClientConnectionConfiguration"/> 
@@ -335,7 +337,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services
         /// <param name="loginMode">The mode defines where the login shall be performed. All available modes supported by API method Api.GetAuthenticationMode can be passed. </param>
         /// <returns>A usable and authenticated <see cref="ApiHttpClientRequestHandler"/></returns>
         public IApiRequestHandler GetApiHttpClientRequestHandler(string baseAddress, string username, string password, ApiAuthenticationMode loginMode)
-            => GetApiHttpClientRequestHandlerAsync(baseAddress, username, password, loginMode).GetAwaiter().GetResult();
+            => Task.Run(() => GetApiHttpClientRequestHandlerAsync(baseAddress, username, password, loginMode)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Get an <see cref="ApiHttpClientRequestHandler"/> using the given <see cref="HttpClientConnectionConfiguration"/> 
@@ -344,9 +346,9 @@ namespace Siemens.Simatic.S7.Webserver.API.Services
         /// <returns>A usable and authenticated <see cref="ApiHttpClientRequestHandler"/></returns>
         public async Task<IApiRequestHandler> GetApiHttpClientRequestHandlerAsync(HttpClientConnectionConfiguration connectionConfiguration)
         {
-            var httpClient = (await GetHttpClientBaseAsync(connectionConfiguration)).HttpClient;
+            var httpClient = (await GetHttpClientBaseAsync(connectionConfiguration).ConfigureAwait(false)).HttpClient;
             var result = new ApiHttpClientRequestHandler(httpClient, _apiRequestFactory, _apiResponseChecker, _apiRequestSplitter, _logger);
-            await result.InitAsync();
+            await result.InitAsync().ConfigureAwait(false);
             return result;
         }
 
@@ -358,9 +360,9 @@ namespace Siemens.Simatic.S7.Webserver.API.Services
         /// <returns>A usable and authenticated <see cref="ApiHttpClientRequestHandler"/></returns>
         public async Task<IApiRequestHandler> GetApiHttpClientRequestHandlerAsync(HttpClientConnectionConfiguration connectionConfiguration, ApiAuthenticationMode loginMode)
         {
-            var httpClient = (await GetHttpClientBaseAsync(connectionConfiguration, loginMode)).HttpClient;
+            var httpClient = (await GetHttpClientBaseAsync(connectionConfiguration, loginMode).ConfigureAwait(false)).HttpClient;
             var result = new ApiHttpClientRequestHandler(httpClient, _apiRequestFactory, _apiResponseChecker, _apiRequestSplitter, _logger);
-            await result.InitAsync();
+            await result.InitAsync().ConfigureAwait(false);
             return result;
         }
 
@@ -372,9 +374,9 @@ namespace Siemens.Simatic.S7.Webserver.API.Services
         /// <returns>A usable and authenticated <see cref="ApiHttpClientRequestHandler"/></returns>
         public async Task<IApiRequestHandler> GetApiHttpClientRequestHandlerAsync(HttpClientConnectionConfiguration connectionConfiguration, CancellationToken cancellationToken = default)
         {
-            var httpClient = (await GetHttpClientBaseAsync(connectionConfiguration, cancellationToken: cancellationToken)).HttpClient;
+            var httpClient = (await GetHttpClientBaseAsync(connectionConfiguration, cancellationToken: cancellationToken).ConfigureAwait(false)).HttpClient;
             var result = new ApiHttpClientRequestHandler(httpClient, _apiRequestFactory, _apiResponseChecker, _apiRequestSplitter, _logger);
-            await result.InitAsync();
+            await result.InitAsync().ConfigureAwait(false);
             return result;
         }
 
@@ -387,9 +389,9 @@ namespace Siemens.Simatic.S7.Webserver.API.Services
         /// <returns>A usable and authenticated <see cref="ApiHttpClientRequestHandler"/></returns>
         public async Task<IApiRequestHandler> GetApiHttpClientRequestHandlerAsync(HttpClientConnectionConfiguration connectionConfiguration, ApiAuthenticationMode loginMode, CancellationToken cancellationToken = default)
         {
-            var httpClient = (await GetHttpClientBaseAsync(connectionConfiguration, loginMode, cancellationToken: cancellationToken)).HttpClient;
+            var httpClient = (await GetHttpClientBaseAsync(connectionConfiguration, loginMode, cancellationToken: cancellationToken).ConfigureAwait(false)).HttpClient;
             var result = new ApiHttpClientRequestHandler(httpClient, _apiRequestFactory, _apiResponseChecker, _apiRequestSplitter, _logger);
-            await result.InitAsync();
+            await result.InitAsync().ConfigureAwait(false);
             return result;
         }
 
@@ -399,7 +401,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services
         /// <param name="connectionConfiguration">Connection configuration to use</param>
         /// <returns>A usable and authenticated <see cref="ApiHttpClientRequestHandler"/></returns>
         public IApiRequestHandler GetApiHttpClientRequestHandler(HttpClientConnectionConfiguration connectionConfiguration)
-            => GetApiHttpClientRequestHandlerAsync(connectionConfiguration).GetAwaiter().GetResult();
+            => Task.Run(() => GetApiHttpClientRequestHandlerAsync(connectionConfiguration)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Get an <see cref="ApiHttpClientRequestHandler"/> using the given <see cref="HttpClientConnectionConfiguration"/> 
@@ -408,7 +410,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services
         /// <param name="loginMode">The mode defines where the login shall be performed. All available modes supported by API method Api.GetAuthenticationMode can be passed. </param>
         /// <returns>A usable and authenticated <see cref="ApiHttpClientRequestHandler"/></returns>
         public IApiRequestHandler GetApiHttpClientRequestHandler(HttpClientConnectionConfiguration connectionConfiguration, ApiAuthenticationMode loginMode)
-            => GetApiHttpClientRequestHandlerAsync(connectionConfiguration, loginMode).GetAwaiter().GetResult();
+            => Task.Run(() => GetApiHttpClientRequestHandlerAsync(connectionConfiguration, loginMode)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Get A apiPlcProgramHandler with the given requestHandler and the set apiRequestFactory
@@ -529,31 +531,31 @@ namespace Siemens.Simatic.S7.Webserver.API.Services
         /// <summary cref ="IApiServiceFactory.GetHttpClientAsync(HttpClientConnectionConfiguration, CancellationToken)" />
         public async Task<HttpClient> GetHttpClientAsync(HttpClientConnectionConfiguration connectionConfiguration, CancellationToken cancellationToken = default)
         {
-            return (await GetHttpClientBaseAsync(connectionConfiguration, cancellationToken: cancellationToken)).HttpClient;
+            return (await GetHttpClientBaseAsync(connectionConfiguration, cancellationToken: cancellationToken).ConfigureAwait(false)).HttpClient;
         }
 
         /// <summary cref ="IApiServiceFactory.GetHttpClientAsync(HttpClientConnectionConfiguration, ApiAuthenticationMode,  CancellationToken)" />
         public async Task<HttpClient> GetHttpClientAsync(HttpClientConnectionConfiguration connectionConfiguration, ApiAuthenticationMode loginMode, CancellationToken cancellationToken = default)
         {
-            return (await GetHttpClientBaseAsync(connectionConfiguration, loginMode, cancellationToken: cancellationToken)).HttpClient;
+            return (await GetHttpClientBaseAsync(connectionConfiguration, loginMode, cancellationToken: cancellationToken).ConfigureAwait(false)).HttpClient;
         }
 
         /// <summary cref ="IApiServiceFactory.GetHttpClient(string, string, string, bool)" />
         public HttpClientAndWebAppCookie GetHttpClient(string baseAddress, string username, string password, bool include_web_application_cookie)
         {
-            return (GetHttpClientBaseAsync(GetConnectionConfiguration(baseAddress, username, password), include_web_application_cookie: include_web_application_cookie).GetAwaiter().GetResult());
+            return (Task.Run(() => GetHttpClientBaseAsync(GetConnectionConfiguration(baseAddress, username, password), include_web_application_cookie: include_web_application_cookie)).GetAwaiter().GetResult());
         }
 
         /// <summary cref ="IApiServiceFactory.GetHttpClientAsync(HttpClientConnectionConfiguration, bool, CancellationToken)" />
         public async Task<HttpClientAndWebAppCookie> GetHttpClientAsync(HttpClientConnectionConfiguration connectionConfiguration, bool include_web_application_cookie, CancellationToken cancellationToken = default)
         {
-            return await GetHttpClientBaseAsync(connectionConfiguration, include_web_application_cookie: include_web_application_cookie, cancellationToken: cancellationToken);
+            return await GetHttpClientBaseAsync(connectionConfiguration, include_web_application_cookie: include_web_application_cookie, cancellationToken: cancellationToken).ConfigureAwait(false);
         }
 
         /// <summary cref ="IApiServiceFactory.GetHttpClientAsync(HttpClientConnectionConfiguration,ApiAuthenticationMode, bool, CancellationToken)" />
         public async Task<HttpClientAndWebAppCookie> GetHttpClientAsync(HttpClientConnectionConfiguration connectionConfiguration, ApiAuthenticationMode loginMode, bool include_web_application_cookie, CancellationToken cancellationToken = default)
         {
-            return await GetHttpClientBaseAsync(connectionConfiguration, loginMode, include_web_application_cookie, cancellationToken);
+            return await GetHttpClientBaseAsync(connectionConfiguration, loginMode, include_web_application_cookie, cancellationToken).ConfigureAwait(false);
         }
 
         /// <summary>
@@ -564,6 +566,46 @@ namespace Siemens.Simatic.S7.Webserver.API.Services
         public ModulesBrowser GetModulesBrowser(IApiRequestHandler requestHandler)
         {
             return new ModulesBrowser(requestHandler, _logger);
+        }
+
+        /// <summary>
+        /// Get a FirmwareUpdater with the given requestHandler
+        /// </summary>
+        /// <param name="requestHandler">Request Handler the firmware updater shall use</param>
+        /// <returns>an <see cref="ApiFirmwareUpdater"/></returns>
+        public IApiFirmwareUpdater GetApiFirmwareUpdater(IApiRequestHandler requestHandler)
+        {
+            return new ApiFirmwareUpdater(requestHandler, GetApiTicketHandler(requestHandler), _logger);
+        }
+
+        /// <summary>
+        /// Get a StationInfoProvider with the given requestHandler
+        /// </summary>
+        /// <param name="requestHandler">Request Handler the station info provider shall use</param>
+        /// <returns>an <see cref="ApiStationInfoProvider"/></returns>
+        public IApiStationInfoProvider GetApiStationInfoProvider(IApiRequestHandler requestHandler)
+        {
+            return new ApiStationInfoProvider(requestHandler, _logger);
+        }
+
+        /// <summary>
+        /// Get a DiagnosticBufferRetriever with the given requestHandler
+        /// </summary>
+        /// <param name="requestHandler">Request Handler the diagnostic buffer retriever shall use</param>
+        /// <returns>a <see cref="DiagnosticBufferRetriever"/></returns>
+        public DiagnosticBufferRetriever GetDiagnosticBufferRetriever(IApiRequestHandler requestHandler)
+        {
+            return new DiagnosticBufferRetriever(requestHandler, _logger);
+        }
+
+        /// <summary>
+        /// Get a SyslogHandler with the given requestHandler
+        /// </summary>
+        /// <param name="requestHandler">Request Handler the syslog handler shall use</param>
+        /// <returns>an <see cref="ISyslogHandler"/></returns>
+        public ISyslogHandler GetSyslogHandler(IApiRequestHandler requestHandler)
+        {
+            return new SyslogHandler(requestHandler, _logger);
         }
     }
 }

@@ -4,11 +4,13 @@
 using Siemens.Simatic.S7.Webserver.API.Enums;
 using Siemens.Simatic.S7.Webserver.API.Models;
 using Siemens.Simatic.S7.Webserver.API.Services.Backup;
+using Siemens.Simatic.S7.Webserver.API.Services.DiagnosticBuffer;
 using Siemens.Simatic.S7.Webserver.API.Services.FileHandling;
 using Siemens.Simatic.S7.Webserver.API.Services.IdGenerator;
 using Siemens.Simatic.S7.Webserver.API.Services.Modules;
 using Siemens.Simatic.S7.Webserver.API.Services.PlcProgram;
 using Siemens.Simatic.S7.Webserver.API.Services.RequestHandling;
+using Siemens.Simatic.S7.Webserver.API.Services.Syslog;
 using Siemens.Simatic.S7.Webserver.API.Services.WebApp;
 using System.Net.Http;
 using System.Threading;
@@ -320,5 +322,33 @@ namespace Siemens.Simatic.S7.Webserver.API.Services
         /// <param name="requestHandler">Request Handler the Modules Browser shall use</param>
         /// <returns>an <see cref="ModulesBrowser"/></returns>
         ModulesBrowser GetModulesBrowser(IApiRequestHandler requestHandler);
+
+        /// <summary>
+        /// Get a FirmwareUpdater with the given requestHandler
+        /// </summary>
+        /// <param name="requestHandler">Request Handler the firmware updater shall use</param>
+        /// <returns>an <see cref="IApiFirmwareUpdater"/></returns>
+        IApiFirmwareUpdater GetApiFirmwareUpdater(IApiRequestHandler requestHandler);
+
+        /// <summary>
+        /// Get a StationInfoProvider with the given requestHandler
+        /// </summary>
+        /// <param name="requestHandler">Request Handler the station info provider shall use</param>
+        /// <returns>an <see cref="IApiStationInfoProvider"/></returns>
+        IApiStationInfoProvider GetApiStationInfoProvider(IApiRequestHandler requestHandler);
+
+        /// <summary>
+        /// Get a SyslogHandler with the given requestHandler
+        /// </summary>
+        /// <param name="requestHandler">Request Handler the syslog handler shall use</param>
+        /// <returns>an <see cref="ISyslogHandler"/></returns>
+        ISyslogHandler GetSyslogHandler(IApiRequestHandler requestHandler);
+
+        /// <summary>
+        /// Get a DiagnosticBufferRetriever with the given requestHandler
+        /// </summary>
+        /// <param name="requestHandler">Request Handler the diagnostic buffer retriever shall use</param>
+        /// <returns>a <see cref="DiagnosticBufferRetriever"/></returns>
+        DiagnosticBufferRetriever GetDiagnosticBufferRetriever(IApiRequestHandler requestHandler);
     }
 }

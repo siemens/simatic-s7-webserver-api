@@ -17,46 +17,26 @@ jobs:
       matrix:
         include:
           # --- Windows Tests ---
-          # On Windows, we can test all target frameworks, including net48
-          # NOTE: Using SDK 10.0.x for all Windows tests because projects target net10.0
-          # and older SDKs cannot build projects with net10.0 in TargetFrameworks
+          # On Windows, we can test all target frameworks, including net48.
+          # Use SDK 11.0.x because the projects target net11.0.
           - os: windows-latest
             dotnet-tfm: net48
-            dotnet-sdk: 10.0.x
-          - os: windows-latest
-            dotnet-tfm: net6.0
-            dotnet-sdk: 10.0.x
-          - os: windows-latest
-            dotnet-tfm: net7.0
-            dotnet-sdk: 10.0.x
-          - os: windows-latest
-            dotnet-tfm: net8.0
-            dotnet-sdk: 10.0.x
-          - os: windows-latest
-            dotnet-tfm: net9.0
-            dotnet-sdk: 10.0.x 
+            dotnet-sdk: 11.0.x
           - os: windows-latest
             dotnet-tfm: net10.0
-            dotnet-sdk: 10.0.x 
+            dotnet-sdk: 11.0.x
+          - os: windows-latest
+            dotnet-tfm: net11.0
+            dotnet-sdk: 11.0.x
 
           # --- Linux (x64) Tests ---
-          # On Linux, we only test cross-platform .NET versions
-          # NOTE: Using SDK 10.0.x for all Linux tests for consistency
-          - os: ubuntu-latest
-            dotnet-tfm: net6.0
-            dotnet-sdk: 10.0.x
-          - os: ubuntu-latest
-            dotnet-tfm: net7.0
-            dotnet-sdk: 10.0.x
-          - os: ubuntu-latest
-            dotnet-tfm: net8.0
-            dotnet-sdk: 10.0.x
-          - os: ubuntu-latest
-            dotnet-tfm: net9.0
-            dotnet-sdk: 10.0.x
+          # On Linux, we only test cross-platform .NET versions.
           - os: ubuntu-latest
             dotnet-tfm: net10.0
-            dotnet-sdk: 10.0.x
+            dotnet-sdk: 11.0.x
+          - os: ubuntu-latest
+            dotnet-tfm: net11.0
+            dotnet-sdk: 11.0.x
 
     runs-on: ${{ matrix.os }}
     steps:
@@ -68,12 +48,7 @@ jobs:
       - name: Setup .NET SDK ${{ matrix.dotnet-sdk }}
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: |
-            6.0.x
-            7.0.x
-            8.0.x
-            9.0.x
-            10.0.x
+          dotnet-version: ${{ matrix.dotnet-sdk }}
 
       - name: Run tests for ${{ matrix.dotnet-tfm }}
         run: dotnet test --framework ${{ matrix.dotnet-tfm }} --collect:"XPlat Code Coverage"
@@ -97,17 +72,11 @@ jobs:
       matrix:
         include:
           # --- Linux (ARM64) Tests ---
-          # On ARM64, we only test cross-platform .NET versions -> starting with net8.0
-          #- dotnet-tfm: net6.0
-          #  dotnet-sdk: 10.0.x
-          #- dotnet-tfm: net7.0
-          #  dotnet-sdk: 10.0.x
-          - dotnet-tfm: net8.0
-            dotnet-sdk: 10.0.x
-          - dotnet-tfm: net9.0
-            dotnet-sdk: 10.0.x
+          # On ARM64, test the cross-platform .NET targets.
           - dotnet-tfm: net10.0
-            dotnet-sdk: 10.0.x
+            dotnet-sdk: 11.0.x
+          - dotnet-tfm: net11.0
+            dotnet-sdk: 11.0.x
 
     steps:
       - name: Checkout sources
@@ -121,6 +90,11 @@ jobs:
           dotnet-version: ${{ matrix.dotnet-sdk }}
 
       - name: Run tests for ${{ matrix.dotnet-tfm }}
+        env:
+          # The temp dir on ARM64 runners (/run/user/1001) is group-accessible,
+          # which makes VSTest's artifact directory verification fail with exit code 1
+          # even though all tests pass. Disable the check as suggested by VSTest.
+          VSTEST_DISABLE_ARTIFACTS_DIRECTORY_VERIFICATION: 1
         run: dotnet test --framework ${{ matrix.dotnet-tfm }} --collect:"XPlat Code Coverage" --runtime linux-arm64 /p:PlatformTarget=arm64
 
       - name: Upload coverage for ARM64 (${{ matrix.dotnet-tfm }})
@@ -147,7 +121,7 @@ jobs:
           # This downloads all artifacts named 'Code coverage *' into subdirectories
           path: coverage-artifacts
       - name: Generate coverage report (HTML + Cobertura)
-        uses: danielpalme/ReportGenerator-GitHub-Action@5.5.11
+        uses: danielpalme/ReportGenerator-GitHub-Action@v5.6.2
         with:
           # Adjust the reports path to include all downloaded files
           reports: "coverage-artifacts/**/coverage.cobertura.xml"
@@ -181,7 +155,7 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 11.0.x
       - name: Create packages
         run: dotnet pack --configuration Release --output ./packages
       - name: Upload a Build Artifact
@@ -198,6 +172,9 @@ jobs:
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     needs: [pack]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
     steps:
       - name: Checkout sources
         uses: actions/checkout@v7
@@ -206,15 +183,20 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 11.0.x
       - uses: actions/download-artifact@v8
         with:
           name: NuGet packages
           path: packages
       - name: Print Files in packages folder
         run: dir packages
+      - name: NuGet login
+        uses: NuGet/login@v1
+        id: nuget-login
+        with:
+          user: ${{ secrets.NUGET_USER }}
       - name: Push packages
-        run: dotnet nuget push "packages/*.nupkg" --api-key ${{ secrets.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json
+        run: dotnet nuget push "packages/*.nupkg" --api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json
       - uses: dotnet/nbgv@v0.5.2
         id: nbgv
     
@@ -225,8 +207,18 @@ jobs:
         with:
           tag_name: v${{ steps.nbgv.outputs.SemVer2 }}
           release_name: v${{ steps.nbgv.outputs.SemVer2 }}
+  comment-release:
+    name: Comment on released issues and pull requests
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    needs: [deploy]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
       - name: Comment relevant issues and merge requests
-        uses: apexskier/github-release-commenter@v1.4.1
+        uses: apexskier/github-release-commenter@e7813a9625eabd79a875b4bc4046cfcae377ab34
         with:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           comment-template: |

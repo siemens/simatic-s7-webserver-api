@@ -41,12 +41,12 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Modules
         {
             var started = DateTime.Now;
             _logger?.LogDebug($"Start browsing modules at: {started}");
-            var response = await _apiRequestHandler.ModulesBrowseAsync(mode: ModulesBrowseMode.Children, cancellationToken: cancellationToken);
+            var response = await _apiRequestHandler.ModulesBrowseAsync(mode: ModulesBrowseMode.Children, cancellationToken: cancellationToken).ConfigureAwait(false);
             var root = response.Result;
             foreach (Module node in response.Result.Nodes)
             {
                 _logger?.LogTrace($"start browsing through: {node.Name}");
-                await RecursiveBrowseAsync(node, cancellationToken);
+                await RecursiveBrowseAsync(node, cancellationToken).ConfigureAwait(false);
             }
             var ended = DateTime.Now;
             _logger?.LogDebug($"Done browsing modules at: {ended} => took: {ended - started}");
@@ -66,14 +66,14 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Modules
                 var parentList = node.Parent.Append(node.Hwid).ToList();
                 if (node.Children.Count == 0)
                 {
-                    var response = await _apiRequestHandler.ModulesBrowseAsync(mode: ModulesBrowseMode.Children, hwid: node.Hwid, cancellationToken: cancellationToken);
+                    var response = await _apiRequestHandler.ModulesBrowseAsync(mode: ModulesBrowseMode.Children, hwid: node.Hwid, cancellationToken: cancellationToken).ConfigureAwait(false);
                     var children = response.Result;
                     node.Children = children.Nodes.First().Children;
                     _logger?.LogTrace($"start browsing through: {node.Children.Count} child nodes of: {node.Name}");
                     foreach (Module childNode in node.Children)
                     {
                         childNode.Parent = parentList;
-                        await RecursiveBrowseAsync(childNode, cancellationToken);
+                        await RecursiveBrowseAsync(childNode, cancellationToken).ConfigureAwait(false);
                     }
                 }
                 else
@@ -85,7 +85,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Modules
                             child.Parent = parentList;
                         }
                         _logger?.LogTrace($"start browsing through child: {child.Name} - {child.Hwid} of: {node.Name} - {node.Hwid}");
-                        await RecursiveBrowseAsync(child, cancellationToken);
+                        await RecursiveBrowseAsync(child, cancellationToken).ConfigureAwait(false);
                     }
                 }
             }

@@ -51,7 +51,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Ticketing
         {
             if (performCheck)
             {
-                var brTicketsResp = await ApiRequestHandler.ApiBrowseTicketsAsync(ticketId, cancellationToken);
+                var brTicketsResp = await ApiRequestHandler.ApiBrowseTicketsAsync(ticketId, cancellationToken).ConfigureAwait(false);
                 var ticket = brTicketsResp.Result.Tickets.First();
                 if (ticket.State != Enums.ApiTicketState.Completed)
                 {
@@ -117,39 +117,27 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Ticketing
         {
             try
             {
-                if (content.Count() > 0)
+                if (overwriteExistingFile)
                 {
-                    if (File.Exists(filePath))
-                    {
-                        if (overwriteExistingFile)
-                        {
-                            File.Delete(filePath);
-                        }
-                        else
-                        {
-                            var exc = new IOException($"File at {filePath} already exists and {nameof(overwriteExistingFile)} was {overwriteExistingFile}!");
-                            Logger?.LogError(exc, $"In {nameof(HandleWriteFileAndCheckAsync)} -> ticket: {ticketId}!");
-                            throw exc;
-                        }
-                    }
-                    using (FileStream fs = File.Create(filePath))
-                    {
-                        fs.Write(content, 0, content.Length);
-                    }
+                    File.Delete(filePath);
                 }
-                else
+                else if (File.Exists(filePath))
                 {
-                    var exc = new InvalidOperationException($"The downloaded file has no content!");
+                    var exc = new IOException($"File at {filePath} already exists and {nameof(overwriteExistingFile)} was {overwriteExistingFile}!");
                     Logger?.LogError(exc, $"In {nameof(HandleWriteFileAndCheckAsync)} -> ticket: {ticketId}!");
                     throw exc;
                 }
-                var ticket = await CheckTicketAsync(ticketId, CheckAfterDownload);
+                using (FileStream fs = new FileStream(filePath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    fs.Write(content, 0, content.Length);
+                }
+                var ticket = await CheckTicketAsync(ticketId, CheckAfterDownload).ConfigureAwait(false);
                 ticket.File_Downloaded = new FileInfo(filePath);
                 return ticket;
             }
             finally
             {
-                await ApiRequestHandler.ApiCloseTicketAsync(ticketId);
+                await ApiRequestHandler.ApiCloseTicketAsync(ticketId).ConfigureAwait(false);
             }
         }
 
@@ -162,7 +150,6 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Ticketing
         /// <param name="cancellationToken">Cancellation token to cancel pending requests.</param>
         /// <returns>The Ticket for that the Download has been performed</returns>
         /// <exception cref="DirectoryNotFoundException">Given Download Directory does not exist</exception>
-        /// <exception cref="Exception">File has no content</exception>
         public async Task<ApiTicket> HandleDownloadAsync(string ticketId, string filePath, bool overwriteExistingFile = false, CancellationToken cancellationToken = default)
         {
             if (string.IsNullOrWhiteSpace(filePath))
@@ -178,8 +165,8 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Ticketing
                 Logger?.LogError(exc, $"In {nameof(HandleDownloadAsync)} -> ticket: {ticketId}!"); // we could maybe also just (try to) create the dir
                 throw exc;
             }
-            var content = await ApiRequestHandler.DownloadTicketAsync(ticketId, cancellationToken);
-            return await HandleWriteFileAndCheckAsync(ticketId, content, filePath, overwriteExistingFile);
+            var content = await ApiRequestHandler.DownloadTicketAsync(ticketId, cancellationToken).ConfigureAwait(false);
+            return await HandleWriteFileAndCheckAsync(ticketId, content, filePath, overwriteExistingFile).ConfigureAwait(false);
         }
 
         /// <summary>
@@ -190,9 +177,8 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Ticketing
         /// <param name="overwriteExistingFile">whether or not to overwrite an existing file</param>
         /// <returns>The Ticket for that the Download has been performed</returns>
         /// <exception cref="DirectoryNotFoundException">Given Download Directory does not exist</exception>
-        /// <exception cref="Exception">File has no content</exception>
         public ApiTicket HandleDownload(string ticketId, string filePath, bool overwriteExistingFile)
-            => HandleDownloadAsync(ticketId, filePath, overwriteExistingFile).GetAwaiter().GetResult();
+            => Task.Run(() => HandleDownloadAsync(ticketId, filePath, overwriteExistingFile)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Handler method to get the fileinfo and download the content into a file.
@@ -202,9 +188,8 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Ticketing
         /// <param name="cancellationToken">Cancellation token to cancel pending requests.</param>
         /// <returns>The Ticket for that the Download has been performed</returns>
         /// <exception cref="DirectoryNotFoundException">Given Download Directory does not exist</exception>
-        /// <exception cref="Exception">File has no content</exception>
         public async Task<ApiTicket> HandleDownloadAsync(string ticketId, string pathToDownloadDirectory, CancellationToken cancellationToken = default)
-            => await HandleDownloadAsync(ticketId, pathToDownloadDirectory, null, null, false, cancellationToken);
+            => await HandleDownloadAsync(ticketId, pathToDownloadDirectory, null, null, false, cancellationToken).ConfigureAwait(false);
         /// <summary>
         /// Handler method to get the fileinfo and download the content into a file.
         /// </summary>
@@ -212,9 +197,8 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Ticketing
         /// <param name="pathToDownloadDirectory">Path to the download directory</param>
         /// <returns>The Ticket for that the Download has been performed</returns>
         /// <exception cref="DirectoryNotFoundException">Given Download Directory does not exist</exception>
-        /// <exception cref="Exception">File has no content</exception>
         public ApiTicket HandleDownload(string ticketId, string pathToDownloadDirectory)
-         => HandleDownloadAsync(ticketId, pathToDownloadDirectory, default(CancellationToken)).GetAwaiter().GetResult();
+         => Task.Run(() => HandleDownloadAsync(ticketId, pathToDownloadDirectory, default(CancellationToken))).GetAwaiter().GetResult();
 
         /// <summary>
         /// Handler method to get the fileinfo and download the content into a file.
@@ -224,9 +208,8 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Ticketing
         /// <param name="cancellationToken">Cancellation token to cancel pending requests.</param>
         /// <returns>The Ticket for that the Download has been performed</returns>
         /// <exception cref="DirectoryNotFoundException">Given Download Directory does not exist</exception>
-        /// <exception cref="Exception">File has no content</exception>
         public async Task<ApiTicket> HandleDownloadAsync(ApiTicket ticket, string pathToDownloadDirectory, CancellationToken cancellationToken = default)
-            => await HandleDownloadAsync(ticket.Id, pathToDownloadDirectory, cancellationToken);
+            => await HandleDownloadAsync(ticket.Id, pathToDownloadDirectory, cancellationToken).ConfigureAwait(false);
         /// <summary>
         /// Handler method to get the fileinfo and download the content into a file.
         /// </summary>
@@ -234,9 +217,8 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Ticketing
         /// <param name="pathToDownloadDirectory">Path to the download directory</param>
         /// <returns>The Ticket for that the Download has been performed</returns>
         /// <exception cref="DirectoryNotFoundException">Given Download Directory does not exist</exception>
-        /// <exception cref="Exception">File has no content</exception>
         public ApiTicket HandleDownload(ApiTicket ticket, string pathToDownloadDirectory)
-            => HandleDownloadAsync(ticket, pathToDownloadDirectory, default(CancellationToken)).GetAwaiter().GetResult();
+            => Task.Run(() => HandleDownloadAsync(ticket, pathToDownloadDirectory, default(CancellationToken))).GetAwaiter().GetResult();
         /// <summary>
         /// Handler method to get the fileinfo and download the content into a file.
         /// </summary>
@@ -245,9 +227,8 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Ticketing
         /// <param name="cancellationToken">Cancellation token to cancel pending requests.</param>
         /// <returns>The Ticket for that the Download has been performed</returns>
         /// <exception cref="DirectoryNotFoundException">Given Download Directory does not exist</exception>
-        /// <exception cref="Exception">File has no content</exception>
         public async Task<ApiTicket> HandleDownloadAsync(string ticketId, DirectoryInfo pathToDownloadDirectory, CancellationToken cancellationToken = default)
-            => await HandleDownloadAsync(ticketId, pathToDownloadDirectory?.FullName, cancellationToken);
+            => await HandleDownloadAsync(ticketId, pathToDownloadDirectory?.FullName, cancellationToken).ConfigureAwait(false);
         /// <summary>
         /// Handler method to get the fileinfo and download the content into a file.
         /// </summary>
@@ -255,7 +236,6 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Ticketing
         /// <param name="pathToDownloadDirectory">Path to the download directory</param>
         /// <returns>The Ticket for that the Download has been performed</returns>
         /// <exception cref="DirectoryNotFoundException">Given Download Directory does not exist</exception>
-        /// <exception cref="Exception">File has no content</exception>
         public ApiTicket HandleDownload(string ticketId, DirectoryInfo pathToDownloadDirectory)
 
             /* Unmerged change from project 'Webserver.API (netstandard2.0)'
@@ -279,7 +259,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Ticketing
 
                     /// <summary>
             */
-            => HandleDownloadAsync(ticketId, pathToDownloadDirectory, default(CancellationToken)).GetAwaiter().GetResult();
+            => Task.Run(() => HandleDownloadAsync(ticketId, pathToDownloadDirectory, default(CancellationToken))).GetAwaiter().GetResult();
 
         /// <summary>
         /// Handler method to get the fileinfo and download the content into a file.
@@ -289,9 +269,8 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Ticketing
         /// <param name="cancellationToken">Cancellation token to cancel pending requests.</param>
         /// <returns>The Ticket for that the Download has been performed</returns>
         /// <exception cref="DirectoryNotFoundException">Given Download Directory does not exist</exception>
-        /// <exception cref="Exception">File has no content</exception>
         public async Task<ApiTicket> HandleDownloadAsync(ApiTicket ticket, DirectoryInfo pathToDownloadDirectory, CancellationToken cancellationToken = default)
-            => await HandleDownloadAsync(ticket.Id, pathToDownloadDirectory, cancellationToken);
+            => await HandleDownloadAsync(ticket.Id, pathToDownloadDirectory, cancellationToken).ConfigureAwait(false);
         /// <summary>
         /// Handler method to get the fileinfo and download the content into a file.
         /// </summary>
@@ -299,9 +278,8 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Ticketing
         /// <param name="pathToDownloadDirectory">Path to the download directory</param>
         /// <returns>The Ticket for that the Download has been performed</returns>
         /// <exception cref="DirectoryNotFoundException">Given Download Directory does not exist</exception>
-        /// <exception cref="Exception">File has no content</exception>
         public ApiTicket HandleDownload(ApiTicket ticket, DirectoryInfo pathToDownloadDirectory)
-         => HandleDownloadAsync(ticket, pathToDownloadDirectory, default(CancellationToken)).GetAwaiter().GetResult();
+         => Task.Run(() => HandleDownloadAsync(ticket, pathToDownloadDirectory, default(CancellationToken))).GetAwaiter().GetResult();
 
         /// <summary>
         /// Handler method to get the fileinfo and download the content into a file.
@@ -312,9 +290,8 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Ticketing
         /// <param name="cancellationToken">Cancellation token to cancel pending requests.</param>
         /// <returns>The Ticket for that the Download has been performed</returns>
         /// <exception cref="DirectoryNotFoundException">Given Download Directory does not exist</exception>
-        /// <exception cref="Exception">File has no content</exception>
         public async Task<ApiTicket> HandleDownloadAsync(string ticketId, FileInfo filePath, bool overwriteExistingFile, CancellationToken cancellationToken = default)
-            => await HandleDownloadAsync(ticketId, filePath?.FullName, overwriteExistingFile, cancellationToken);
+            => await HandleDownloadAsync(ticketId, filePath?.FullName, overwriteExistingFile, cancellationToken).ConfigureAwait(false);
 
         /// <summary>
         /// Handler method to get the fileinfo and download the content into a file.
@@ -324,9 +301,8 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Ticketing
         /// <param name="overwriteExistingFile">whether or not to overwrite an existing file</param>
         /// <returns>The Ticket for that the Download has been performed</returns>
         /// <exception cref="DirectoryNotFoundException">Given Download Directory does not exist</exception>
-        /// <exception cref="Exception">File has no content</exception>
         public ApiTicket HandleDownload(string ticketId, FileInfo filePath, bool overwriteExistingFile)
-            => HandleDownloadAsync(ticketId, filePath, overwriteExistingFile).GetAwaiter().GetResult();
+            => Task.Run(() => HandleDownloadAsync(ticketId, filePath, overwriteExistingFile)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Handler method to get the fileinfo and download the content into a file.
@@ -337,9 +313,8 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Ticketing
         /// <param name="cancellationToken">Cancellation token to cancel pending requests.</param>
         /// <returns>The Ticket for that the Download has been performed</returns>
         /// <exception cref="DirectoryNotFoundException">Given Download Directory does not exist</exception>
-        /// <exception cref="Exception">File has no content</exception>
         public async Task<ApiTicket> HandleDownloadAsync(ApiTicket ticket, string filePath, bool overwriteExistingFile, CancellationToken cancellationToken = default)
-         => await HandleDownloadAsync(ticket.Id, filePath, overwriteExistingFile, cancellationToken);
+         => await HandleDownloadAsync(ticket.Id, filePath, overwriteExistingFile, cancellationToken).ConfigureAwait(false);
 
         /// <summary>
         /// Handler method to get the fileinfo and download the content into a file.
@@ -349,9 +324,8 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Ticketing
         /// <param name="overwriteExistingFile">whether or not to overwrite an existing file</param>
         /// <returns>The Ticket for that the Download has been performed</returns>
         /// <exception cref="DirectoryNotFoundException">Given Download Directory does not exist</exception>
-        /// <exception cref="Exception">File has no content</exception>
         public ApiTicket HandleDownload(ApiTicket ticket, string filePath, bool overwriteExistingFile)
-         => HandleDownloadAsync(ticket, filePath, overwriteExistingFile).GetAwaiter().GetResult();
+         => Task.Run(() => HandleDownloadAsync(ticket, filePath, overwriteExistingFile)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Handler method to get the fileinfo and download the content into a file.
@@ -362,9 +336,8 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Ticketing
         /// <param name="cancellationToken">Cancellation token to cancel pending requests.</param>
         /// <returns>The Ticket for that the Download has been performed</returns>
         /// <exception cref="DirectoryNotFoundException">Given Download Directory does not exist</exception>
-        /// <exception cref="Exception">File has no content</exception>
         public async Task<ApiTicket> HandleDownloadAsync(ApiTicket ticket, FileInfo filePath, bool overwriteExistingFile, CancellationToken cancellationToken = default)
-         => await HandleDownloadAsync(ticket.Id, filePath, overwriteExistingFile, cancellationToken);
+         => await HandleDownloadAsync(ticket.Id, filePath, overwriteExistingFile, cancellationToken).ConfigureAwait(false);
 
         /// <summary>
         /// Handler method to get the fileinfo and download the content into a file.
@@ -374,9 +347,8 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Ticketing
         /// <param name="overwriteExistingFile">whether or not to overwrite an existing file</param>
         /// <returns>The Ticket for that the Download has been performed</returns>
         /// <exception cref="DirectoryNotFoundException">Given Download Directory does not exist</exception>
-        /// <exception cref="Exception">File has no content</exception>
         public ApiTicket HandleDownload(ApiTicket ticket, FileInfo filePath, bool overwriteExistingFile)
-         => HandleDownloadAsync(ticket, filePath, overwriteExistingFile).GetAwaiter().GetResult();
+         => Task.Run(() => HandleDownloadAsync(ticket, filePath, overwriteExistingFile)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Handler method to get the fileinfo and download the content into a file.
@@ -389,7 +361,6 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Ticketing
         /// <param name="fileExtension">file extension for the file to be downloaded</param>
         /// <returns>The Ticket for that the Download has been performed</returns>
         /// <exception cref="DirectoryNotFoundException">Given Download Directory does not exist</exception>
-        /// <exception cref="Exception">File has no content</exception>
         public async Task<ApiTicket> HandleDownloadAsync(string ticketId, string pathToDownloadDirectory = null, string fileName = null, string fileExtension = null, bool overwriteExistingFile = false, CancellationToken cancellationToken = default)
         {
             var success = false;
@@ -401,17 +372,18 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Ticketing
                     Logger?.LogError(exc, $"In {nameof(HandleDownloadAsync)} -> ticket: {ticketId}!"); // we could maybe also just (try to) create the dir
                     throw exc;
                 }
-                var response = await ApiRequestHandler.DownloadTicketAndGetResponseAsync(ticketId);
+                var response = await ApiRequestHandler.DownloadTicketAndGetResponseAsync(ticketId, cancellationToken).ConfigureAwait(false);
                 //Downloads: 374DE290-123F-4565-9164-39C4925E467B
                 string usedPathToDownloadDirectory = pathToDownloadDirectory ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop).Replace("Desktop", "Downloads");
                 var suggestedFileName = GetSafeSuggestedFileName(response);
                 string usedFilename = fileName ?? suggestedFileName;
                 string usedFileExtension = fileExtension ?? (Path.HasExtension(usedFilename) ? "" : Path.GetExtension(suggestedFileName));
 #if NET6_0_OR_GREATER
-                var content = await response.Content.ReadAsByteArrayAsync(cancellationToken);
+                var content = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
 #else
-                var content = await response.Content.ReadAsByteArrayAsync();
+                var content = await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
 #endif
+                cancellationToken.ThrowIfCancellationRequested();
                 string path = BuildContainedFilePath(usedPathToDownloadDirectory, usedFilename, usedFileExtension);
                 uint counter = 0;
                 var firstPath = path;
@@ -429,13 +401,13 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Ticketing
                     Directory.CreateDirectory(targetDirectory);
                 }
                 success = true;
-                return await HandleWriteFileAndCheckAsync(ticketId, content, path, overwriteExistingFile);
+                return await HandleWriteFileAndCheckAsync(ticketId, content, path, overwriteExistingFile).ConfigureAwait(false);
             }
             finally
             {
                 if (!success)
                 {
-                    await ApiRequestHandler.ApiCloseTicketAsync(ticketId, cancellationToken);
+                    await ApiRequestHandler.ApiCloseTicketAsync(ticketId).ConfigureAwait(false);
                 }
             }
         }
@@ -450,9 +422,8 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Ticketing
         /// <param name="fileExtension">file extension for the file to be downloaded</param>
         /// <returns>The Ticket for that the Download has been performed</returns>
         /// <exception cref="DirectoryNotFoundException">Given Download Directory does not exist</exception>
-        /// <exception cref="Exception">File has no content</exception>
         public ApiTicket HandleDownload(string ticketId, string pathToDownloadDirectory = null, string fileName = null, string fileExtension = null, bool overwriteExistingFile = false)
-         => HandleDownloadAsync(ticketId, pathToDownloadDirectory, fileName, fileExtension, overwriteExistingFile).GetAwaiter().GetResult();
+         => Task.Run(() => HandleDownloadAsync(ticketId, pathToDownloadDirectory, fileName, fileExtension, overwriteExistingFile)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Handler method to get the fileinfo and download the content into a file.
@@ -465,9 +436,8 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Ticketing
         /// <param name="fileExtension">file extension for the file to be downloaded</param>
         /// <returns>The Ticket for that the Download has been performed</returns>
         /// <exception cref="DirectoryNotFoundException">Given Download Directory does not exist</exception>
-        /// <exception cref="Exception">File has no content</exception>
         public async Task<ApiTicket> HandleDownloadAsync(ApiTicket ticket, string pathToDownloadDirectory = null, string fileName = null, string fileExtension = null, bool overwriteExistingFile = false, CancellationToken cancellationToken = default)
-            => await HandleDownloadAsync(ticket.Id, pathToDownloadDirectory, fileName, fileExtension, overwriteExistingFile, cancellationToken);
+            => await HandleDownloadAsync(ticket.Id, pathToDownloadDirectory, fileName, fileExtension, overwriteExistingFile, cancellationToken).ConfigureAwait(false);
 
         /// <summary>
         /// Handler method to get the fileinfo and download the content into a file.
@@ -479,9 +449,8 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Ticketing
         /// <param name="fileExtension">file extension for the file to be downloaded</param>
         /// <returns>The Ticket for that the Download has been performed</returns>
         /// <exception cref="DirectoryNotFoundException">Given Download Directory does not exist</exception>
-        /// <exception cref="Exception">File has no content</exception>
         public ApiTicket HandleDownload(ApiTicket ticket, string pathToDownloadDirectory = null, string fileName = null, string fileExtension = null, bool overwriteExistingFile = false)
-         => HandleDownloadAsync(ticket, pathToDownloadDirectory, fileName, fileExtension, overwriteExistingFile).GetAwaiter().GetResult();
+         => Task.Run(() => HandleDownloadAsync(ticket, pathToDownloadDirectory, fileName, fileExtension, overwriteExistingFile)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Handler method to get the fileinfo and download the content into a file.
@@ -494,9 +463,8 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Ticketing
         /// <param name="fileExtension">file extension for the file to be downloaded</param>
         /// <returns>The Ticket for that the Download has been performed</returns>
         /// <exception cref="DirectoryNotFoundException">Given Download Directory does not exist</exception>
-        /// <exception cref="Exception">File has no content</exception>
         public async Task<ApiTicket> HandleDownloadAsync(string ticketId, DirectoryInfo pathToDownloadDirectory = null, string fileName = null, string fileExtension = null, bool overwriteExistingFile = false, CancellationToken cancellationToken = default)
-         => await HandleDownloadAsync(ticketId, pathToDownloadDirectory?.FullName, fileName, fileExtension, overwriteExistingFile, cancellationToken);
+         => await HandleDownloadAsync(ticketId, pathToDownloadDirectory?.FullName, fileName, fileExtension, overwriteExistingFile, cancellationToken).ConfigureAwait(false);
 
         /// <summary>
         /// Handler method to get the fileinfo and download the content into a file.
@@ -508,9 +476,8 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Ticketing
         /// <param name="fileExtension">file extension for the file to be downloaded</param>
         /// <returns>The Ticket for that the Download has been performed</returns>
         /// <exception cref="DirectoryNotFoundException">Given Download Directory does not exist</exception>
-        /// <exception cref="Exception">File has no content</exception>
         public ApiTicket HandleDownload(string ticketId, DirectoryInfo pathToDownloadDirectory = null, string fileName = null, string fileExtension = null, bool overwriteExistingFile = false)
-         => HandleDownloadAsync(ticketId, pathToDownloadDirectory, fileName, fileExtension, overwriteExistingFile).GetAwaiter().GetResult();
+         => Task.Run(() => HandleDownloadAsync(ticketId, pathToDownloadDirectory, fileName, fileExtension, overwriteExistingFile)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Handler method to get the fileinfo and download the content into a file.
@@ -523,9 +490,8 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Ticketing
         /// <param name="fileExtension">file extension for the file to be downloaded</param>
         /// <returns>The Ticket for that the Download has been performed</returns>
         /// <exception cref="DirectoryNotFoundException">Given Download Directory does not exist</exception>
-        /// <exception cref="Exception">File has no content</exception>
         public async Task<ApiTicket> HandleDownloadAsync(ApiTicket ticket, DirectoryInfo pathToDownloadDirectory = null, string fileName = null, string fileExtension = null, bool overwriteExistingFile = false, CancellationToken cancellationToken = default)
-         => await HandleDownloadAsync(ticket.Id, pathToDownloadDirectory?.FullName, fileName, fileExtension, overwriteExistingFile, cancellationToken);
+         => await HandleDownloadAsync(ticket.Id, pathToDownloadDirectory?.FullName, fileName, fileExtension, overwriteExistingFile, cancellationToken).ConfigureAwait(false);
 
         /// <summary>
         /// Handler method to get the fileinfo and download the content into a file.
@@ -537,9 +503,8 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Ticketing
         /// <param name="fileExtension">file extension for the file to be downloaded</param>
         /// <returns>The Ticket for that the Download has been performed</returns>
         /// <exception cref="DirectoryNotFoundException">Given Download Directory does not exist</exception>
-        /// <exception cref="Exception">File has no content</exception>
         public ApiTicket HandleDownload(ApiTicket ticket, DirectoryInfo pathToDownloadDirectory = null, string fileName = null, string fileExtension = null, bool overwriteExistingFile = false)
-         => HandleDownloadAsync(ticket, pathToDownloadDirectory, fileName, fileExtension, overwriteExistingFile).GetAwaiter().GetResult();
+         => Task.Run(() => HandleDownloadAsync(ticket, pathToDownloadDirectory, fileName, fileExtension, overwriteExistingFile)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Handle the Ticket Upload
@@ -552,12 +517,12 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Ticketing
         {
             try
             {
-                await ApiRequestHandler.UploadTicketAsync(ticketId, filePath, cancellationToken);
-                return await CheckTicketAsync(ticketId, CheckAfterUpload, cancellationToken);
+                await ApiRequestHandler.UploadTicketAsync(ticketId, filePath, cancellationToken).ConfigureAwait(false);
+                return await CheckTicketAsync(ticketId, CheckAfterUpload, cancellationToken).ConfigureAwait(false);
             }
             finally
             {
-                await ApiRequestHandler.ApiCloseTicketAsync(ticketId);
+                await ApiRequestHandler.ApiCloseTicketAsync(ticketId).ConfigureAwait(false);
             }
         }
 
@@ -568,7 +533,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Ticketing
         /// <param name="filePath">Path for the file to be uploaded</param>
         /// <returns>The Ticket for that the Upload has been performed</returns>
         public ApiTicket HandleUpload(string ticketId, string filePath)
-            => HandleUploadAsync(ticketId, filePath).GetAwaiter().GetResult();
+            => Task.Run(() => HandleUploadAsync(ticketId, filePath)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Handle the Ticket Upload
@@ -578,7 +543,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Ticketing
         /// <param name="cancellationToken">Cancellation token to cancel pending requests.</param>
         /// <returns>The Ticket for that the Upload has been performed</returns>
         public async Task<ApiTicket> HandleUploadAsync(ApiTicket ticket, string filePath, CancellationToken cancellationToken = default)
-            => await HandleUploadAsync(ticket.Id, filePath, cancellationToken);
+            => await HandleUploadAsync(ticket.Id, filePath, cancellationToken).ConfigureAwait(false);
 
         /// <summary>
         /// Handle the Ticket Upload
@@ -587,7 +552,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Ticketing
         /// <param name="filePath">Path for the file to be uploaded</param>
         /// <returns>The Ticket for that the Upload has been performed</returns>
         public ApiTicket HandleUpload(ApiTicket ticket, string filePath)
-            => HandleUploadAsync(ticket, filePath).GetAwaiter().GetResult();
+            => Task.Run(() => HandleUploadAsync(ticket, filePath)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Handle the Ticket Upload
@@ -597,7 +562,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Ticketing
         /// <param name="cancellationToken">Cancellation token to cancel pending requests.</param>
         /// <returns>The Ticket for that the Upload has been performed</returns>
         public async Task<ApiTicket> HandleUploadAsync(string ticketId, FileInfo filePath, CancellationToken cancellationToken = default)
-            => await HandleUploadAsync(ticketId, filePath?.FullName, cancellationToken);
+            => await HandleUploadAsync(ticketId, filePath?.FullName, cancellationToken).ConfigureAwait(false);
 
         /// <summary>
         /// Handle the Ticket Upload
@@ -606,7 +571,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Ticketing
         /// <param name="filePath">Path for the file to be uploaded</param>
         /// <returns>The Ticket for that the Upload has been performed</returns>
         public ApiTicket HandleUpload(string ticketId, FileInfo filePath)
-            => HandleUploadAsync(ticketId, filePath).GetAwaiter().GetResult();
+            => Task.Run(() => HandleUploadAsync(ticketId, filePath)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Handle the Ticket Upload
@@ -616,7 +581,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Ticketing
         /// <param name="cancellationToken">Cancellation token to cancel pending requests.</param>
         /// <returns>The Ticket for that the Upload has been performed</returns>
         public async Task<ApiTicket> HandleUploadAsync(ApiTicket ticket, FileInfo filePath, CancellationToken cancellationToken = default)
-            => await HandleUploadAsync(ticket.Id, filePath, cancellationToken);
+            => await HandleUploadAsync(ticket.Id, filePath, cancellationToken).ConfigureAwait(false);
 
         /// <summary>
         /// Handle the Ticket Upload
@@ -625,7 +590,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.Ticketing
         /// <param name="filePath">Path for the file to be uploaded</param>
         /// <returns>The Ticket for that the Upload has been performed</returns>
         public ApiTicket HandleUpload(ApiTicket ticket, FileInfo filePath)
-            => HandleUploadAsync(ticket, filePath).GetAwaiter().GetResult();
+            => Task.Run(() => HandleUploadAsync(ticket, filePath)).GetAwaiter().GetResult();
 
 
     }

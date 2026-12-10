@@ -4,6 +4,8 @@ This package targets .NET Framework 4.8, .NET Standard 2.0, and .NET 10.0 and 11
 
 * Package name: **Siemens.Simatic.S7.Webserver.API**
 
+The assemblies are strong-named using a publicly available key for assembly identity, not publisher authentication. Switching from an unsigned version changes the assembly identity; .NET Framework consumers may need to rebuild and update their binding configuration.
+
 # Table of contents
 - [WebserverApi Client Library for .NET](#webserverapi-client-library-for-net)
 - [Table of contents](#table-of-contents)

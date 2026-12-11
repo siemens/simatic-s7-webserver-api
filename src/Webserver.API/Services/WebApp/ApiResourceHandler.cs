@@ -82,9 +82,9 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.WebApp
             string path = BuildContainedResourceFilePath(webApp.PathToWebAppDirectory, resource.Name);
             if (!File.Exists(path))
                 throw new FileNotFoundException($"file at: {path} has not been found - did you set the webApp PathToWebAppDirectory correctly? given: {Environment.NewLine + webApp.PathToWebAppDirectory}");
-            var ticketIdResponse = await ApiRequestHandler.WebAppCreateResourceAsync(webApp.Name, resource.Name, resource.Media_type, resource.Last_modified.ToString(DateTimeFormatting.ApiDateTimeFormat), resource.Visibility, resource.Etag, cancellationToken);
+            var ticketIdResponse = await ApiRequestHandler.WebAppCreateResourceAsync(webApp.Name, resource.Name, resource.Media_type, resource.Last_modified.ToString(DateTimeFormatting.ApiDateTimeFormat), resource.Visibility, resource.Etag, cancellationToken).ConfigureAwait(false);
             string ticketId = ticketIdResponse.Result;
-            await ApiTicketHandler.HandleUploadAsync(ticketId, path, cancellationToken);
+            await ApiTicketHandler.HandleUploadAsync(ticketId, path, cancellationToken).ConfigureAwait(false);
         }
         /// <summary>
         /// make sure to set the <see cref="ApiWebAppData.PathToWebAppDirectory"/> before calling this method!
@@ -98,7 +98,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.WebApp
         /// optionally:</param>
         /// <see cref="ApiWebAppResource.Etag"/>, <see cref="ApiWebAppResource.Visibility"/>
         public void DeployResource(ApiWebAppData webApp, ApiWebAppResource resource)
-            => DeployResourceAsync(webApp, resource).GetAwaiter().GetResult();
+            => Task.Run(() => DeployResourceAsync(webApp, resource)).GetAwaiter().GetResult();
 
         /// <summary>
         /// make sure to set the <see cref="ApiWebAppData.PathToWebAppDirectory"/> before calling this method!
@@ -112,7 +112,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.WebApp
         public async Task DeployResourceAsync(ApiWebAppData webApp, string pathToResource, ApiWebAppResourceVisibility visibility = ApiWebAppResourceVisibility.Public, CancellationToken cancellationToken = default)
         {
             var resource = ApiWebAppResourceBuilder.BuildResourceFromFile(pathToResource, webApp.PathToWebAppDirectory, visibility);
-            await DeployResourceAsync(webApp, resource, cancellationToken);
+            await DeployResourceAsync(webApp, resource, cancellationToken).ConfigureAwait(false);
         }
         /// <summary>
         /// make sure to set the <see cref="ApiWebAppData.PathToWebAppDirectory"/> before calling this method!
@@ -123,7 +123,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.WebApp
         /// <param name="visibility">Visibility for the resource that shall be set! defaults to public</param>
         /// <returns></returns>
         public void DeployResource(ApiWebAppData webApp, string pathToResource, ApiWebAppResourceVisibility visibility = ApiWebAppResourceVisibility.Public)
-            => DeployResourceAsync(webApp, pathToResource, visibility).GetAwaiter().GetResult();
+            => Task.Run(() => DeployResourceAsync(webApp, pathToResource, visibility)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Will send a Downloadresource, Downloadticket and Closeticket request to the API
@@ -138,9 +138,9 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.WebApp
         /// <returns>Task/void</returns>
         public async Task<FileInfo> DownloadResourceAsync(ApiWebAppData webApp, ApiWebAppResource resource, bool overrideExistingFile = false, string pathToDownloadDirectory = null, string fileName = null, string fileExtension = null, CancellationToken cancellationToken = default)
         {
-            var ticketId = (await ApiRequestHandler.WebAppDownloadResourceAsync(webApp, resource, cancellationToken)).Result;
+            var ticketId = (await ApiRequestHandler.WebAppDownloadResourceAsync(webApp, resource, cancellationToken).ConfigureAwait(false)).Result;
             string fileNameToUse = fileName ?? resource.Name;
-            return (await ApiTicketHandler.HandleDownloadAsync(ticketId, pathToDownloadDirectory, fileNameToUse, fileExtension, overrideExistingFile, cancellationToken)).File_Downloaded;
+            return (await ApiTicketHandler.HandleDownloadAsync(ticketId, pathToDownloadDirectory, fileNameToUse, fileExtension, overrideExistingFile, cancellationToken).ConfigureAwait(false)).File_Downloaded;
         }
         /// <summary>
         /// Will send a Downloadresource, Downloadticket and Closeticket request to the API
@@ -152,6 +152,6 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.WebApp
         /// <param name="fileExtension">in case you want to set a specific fileExtension (normally included in filename)</param>
         /// <param name="overrideExistingFile">choose whether you want to replace an existing file or add another file with that name to you download directory in case one already exists</param>
         public FileInfo DownloadResource(ApiWebAppData webApp, ApiWebAppResource resource, bool overrideExistingFile = false, string pathToDownloadDirectory = null, string fileName = null, string fileExtension = null)
-            => DownloadResourceAsync(webApp, resource, overrideExistingFile, pathToDownloadDirectory, fileName, fileExtension).GetAwaiter().GetResult();
+            => Task.Run(() => DownloadResourceAsync(webApp, resource, overrideExistingFile, pathToDownloadDirectory, fileName, fileExtension)).GetAwaiter().GetResult();
     }
 }

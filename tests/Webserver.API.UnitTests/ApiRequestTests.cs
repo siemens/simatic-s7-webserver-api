@@ -3461,6 +3461,14 @@ namespace Webserver.API.UnitTests
             Assert.That(result.Result, Is.EqualTo(expectedResult));
         }
 
+        [Test]
+        public void T060_01_ApiBrowseTickets_ModulesDownloadServiceDataProvider_IsDeserialized()
+        {
+            var response = JsonConvert.DeserializeObject<ApiBrowseTicketsResponse>(ResponseStrings.ModulesDownloadServiceDataTicketCompleted);
+
+            Assert.That(response.Result.Tickets[0].Provider, Is.EqualTo(ApiTicketProvider.Modules_DownloadServiceData));
+        }
+
         /// <summary>
         /// TestCase for Alarms.Acknowledge
         /// </summary>

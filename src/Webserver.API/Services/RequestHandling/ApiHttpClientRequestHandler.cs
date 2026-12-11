@@ -100,7 +100,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         {
             try
             {
-                var quantityStructure = (await ApiGetQuantityStructuresAsync(cancellationToken)).Result;
+                var quantityStructure = (await ApiGetQuantityStructuresAsync(cancellationToken).ConfigureAwait(false)).Result;
                 ServerQuantityStructure = quantityStructure;
                 _logger?.LogDebug($"Server quantity structure: {ServerQuantityStructure}");
             }
@@ -116,7 +116,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <summary>
         /// Initialize Quantity Structures according to ApiVersion (e.g. MaxRequestSize)
         /// </summary>
-        public void Init() => InitAsync().GetAwaiter().GetResult();
+        public void Init() => Task.Run(() => InitAsync()).GetAwaiter().GetResult();
 
         /// <summary>
         /// only use this function if you know how to build up apiRequests on your own!
@@ -137,7 +137,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
             { NullValueHandling = NullValueHandling.Ignore, ContractResolver = new CamelCasePropertyNamesContractResolver() });
             var started = DateTime.Now;
             _logger?.LogTrace($"Start sending request {apiRequest.Id}");
-            var response = await SendPostRequestAsync(apiRequestString, cancellationToken);
+            var response = await SendPostRequestAsync(apiRequestString, cancellationToken).ConfigureAwait(false);
             _logger?.LogTrace($"Got response for {apiRequest.Id} -> {DateTime.Now - started}");
             return response;
         }
@@ -148,7 +148,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// </summary>
         /// <param name="apiRequest">Api Request to send to the plc (Json Serialized - null properties are deleted)</param>
         /// <returns>string: response from thePLC</returns>
-        public string SendPostRequest(IApiRequest apiRequest) => SendPostRequestAsync(apiRequest).GetAwaiter().GetResult();
+        public string SendPostRequest(IApiRequest apiRequest) => Task.Run(() => SendPostRequestAsync(apiRequest)).GetAwaiter().GetResult();
 
         /// <summary>
         /// only use this function if you know how to build up apiRequests on your own!
@@ -169,7 +169,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
             { NullValueHandling = NullValueHandling.Ignore, ContractResolver = new CamelCasePropertyNamesContractResolver() });
             var started = DateTime.Now;
             _logger?.LogTrace($"Start sending request {apiRequestWithIntId.Id}");
-            var response = await SendPostRequestAsync(apiRequestString, cancellationToken);
+            var response = await SendPostRequestAsync(apiRequestString, cancellationToken).ConfigureAwait(false);
             _logger?.LogTrace($"Got response for {apiRequestWithIntId.Id} -> {DateTime.Now - started}");
             return response;
         }
@@ -180,7 +180,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// </summary>
         /// <param name="apiRequestWithIntId">Api Request to send to the plc (Json Serialized - null properties are deleted)</param>
         /// <returns>string: response from thePLC</returns>
-        public string SendPostRequest(IApiRequestIntId apiRequestWithIntId) => SendPostRequestAsync(apiRequestWithIntId).GetAwaiter().GetResult();
+        public string SendPostRequest(IApiRequestIntId apiRequestWithIntId) => Task.Run(() => SendPostRequestAsync(apiRequestWithIntId)).GetAwaiter().GetResult();
 
         /// <summary>
         /// only use this function if you know how to build up apiRequests on your own!
@@ -195,13 +195,13 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
             using (var request_body = new ByteArrayContent(byteArr))
             {
                 request_body.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(ContentType);
-                using (var response = await _httpClient.PostAsync(JsonRpcApi, request_body, cancellationToken))
+                using (var response = await _httpClient.PostAsync(JsonRpcApi, request_body, cancellationToken).ConfigureAwait(false))
                 {
                     _apiResponseChecker.CheckHttpResponseForErrors(response, apiRequestString);
 #if NET6_0_OR_GREATER
-                    var responseString = await response.Content.ReadAsStringAsync(cancellationToken);
+                    var responseString = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
 #else
-                    var responseString = await response.Content.ReadAsStringAsync();
+                    var responseString = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
 #endif
                     _apiResponseChecker.CheckResponseStringForErros(responseString, apiRequestString);
                     return responseString;
@@ -224,10 +224,10 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
             using (var request_body = new ByteArrayContent(byteArr))
             {
                 request_body.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(ContentType);
-                using (var response = await _httpClient.PostAsync(JsonRpcApi, request_body, cancellationToken))
+                using (var response = await _httpClient.PostAsync(JsonRpcApi, request_body, cancellationToken).ConfigureAwait(false))
                 {
                     _apiResponseChecker.CheckHttpResponseForErrors(response, apiRequestString);
-                    var responseString = await response.Content.ReadAsStringAsync();
+                    var responseString = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
                     _apiResponseChecker.CheckResponseStringForErros(responseString, apiRequestString);
                     result.Add(responseString);
                     //result.Add(response.Content.Headers.ContentDisposition.FileName);
@@ -242,7 +242,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// </summary>
         /// <param name="apiRequestString">further information about the Api requeest the user tried to send (or was trying to send)</param>
         /// <returns>string: response from thePLC</returns>
-        public string SendPostRequest(string apiRequestString) => SendPostRequestAsync(apiRequestString).GetAwaiter().GetResult();
+        public string SendPostRequest(string apiRequestString) => Task.Run(() => SendPostRequestAsync(apiRequestString)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send an Api.Browse Request using the Request from the ApiRequestFactory
@@ -252,7 +252,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiArrayOfApiClassResponse> ApiBrowseAsync(CancellationToken cancellationToken = default)
         {
             var req = _apiRequestFactory.GetApiBrowseRequest();
-            var responseString = await SendPostRequestAsync(req, cancellationToken);
+            var responseString = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var arrOfApiClassResponse = JsonConvert.DeserializeObject<ApiArrayOfApiClassResponse>(responseString);
             if (arrOfApiClassResponse.Result.Count == 0)
             {
@@ -264,14 +264,14 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// Send an Api.Browse Request using the Request from the ApiRequestFactory
         /// </summary>
         /// <returns>An Array of ApiClass (and Id,Jsonrpc)</returns>
-        public ApiArrayOfApiClassResponse ApiBrowse() => ApiBrowseAsync().GetAwaiter().GetResult();
+        public ApiArrayOfApiClassResponse ApiBrowse() => Task.Run(() => ApiBrowseAsync()).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send an Api.BrowseTickets Request using the Request from the ApiRequestFactory
         /// </summary>
         /// <param name="cancellationToken">Cancellation token to cancel pending requests.</param>
         /// <returns>BrowseTickets Response containing: Max_Tickets:uint, Tickets:Array of Ticket</returns>
-        public async Task<ApiBrowseTicketsResponse> ApiBrowseTicketsAsync(CancellationToken cancellationToken) => await ApiBrowseTicketsAsync((string)null, cancellationToken);
+        public async Task<ApiBrowseTicketsResponse> ApiBrowseTicketsAsync(CancellationToken cancellationToken) => await ApiBrowseTicketsAsync((string)null, cancellationToken).ConfigureAwait(false);
 
         /// <summary>
         /// Send an Api.BrowseTickets Request using the Request from the ApiRequestFactory
@@ -282,7 +282,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiBrowseTicketsResponse> ApiBrowseTicketsAsync(string ticketId = null, CancellationToken cancellationToken = default)
         {
             var req = _apiRequestFactory.GetApiBrowseTicketsRequest(ticketId);
-            var responseString = await SendPostRequestAsync(req, cancellationToken);
+            var responseString = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var arrOfApiClassResponse = JsonConvert.DeserializeObject<ApiBrowseTicketsResponse>(responseString);
             return arrOfApiClassResponse;
         }
@@ -293,7 +293,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="ticketId">ticket to be browsed (null to browse all)</param>
         /// <returns>BrowseTickets Response containing: Max_Tickets:uint, Tickets:Array of Ticket</returns>
 
-        public ApiBrowseTicketsResponse ApiBrowseTickets(string ticketId = null) => ApiBrowseTicketsAsync(ticketId).GetAwaiter().GetResult();
+        public ApiBrowseTicketsResponse ApiBrowseTickets(string ticketId = null) => Task.Run(() => ApiBrowseTicketsAsync(ticketId)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send an Api.BrowseTickets Request using the Request from the ApiRequestFactory
@@ -301,14 +301,14 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="ticket">ticket to be browsed (null to browse all)</param>
         /// <param name="cancellationToken">Cancellation token to cancel pending requests.</param>
         /// <returns>BrowseTickets Response containing: Max_Tickets:uint, Tickets:Array of Ticket</returns>
-        public async Task<ApiBrowseTicketsResponse> ApiBrowseTicketsAsync(ApiTicket ticket, CancellationToken cancellationToken = default(CancellationToken)) => await ApiBrowseTicketsAsync(ticket.Id, cancellationToken);
+        public async Task<ApiBrowseTicketsResponse> ApiBrowseTicketsAsync(ApiTicket ticket, CancellationToken cancellationToken = default(CancellationToken)) => await ApiBrowseTicketsAsync(ticket.Id, cancellationToken).ConfigureAwait(false);
 
         /// <summary>
         /// Send an Api.BrowseTickets Request using the Request from the ApiRequestFactory
         /// </summary>
         /// <param name="ticket">ticket to be browsed (null to browse all)</param>
         /// <returns>BrowseTickets Response containing: Max_Tickets:uint, Tickets:Array of Ticket</returns>
-        public ApiBrowseTicketsResponse ApiBrowseTickets(ApiTicket ticket) => ApiBrowseTicketsAsync(ticket).GetAwaiter().GetResult();
+        public ApiBrowseTicketsResponse ApiBrowseTickets(ApiTicket ticket) => Task.Run(() => ApiBrowseTicketsAsync(ticket)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send an Api.CloseTicket Request using the Request from the ApiRequestFactory
@@ -319,7 +319,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTrueOnSuccessResponse> ApiCloseTicketAsync(string ticketId, CancellationToken cancellationToken = default(CancellationToken))
         {
             var req = _apiRequestFactory.GetApiCloseTicketRequest(ticketId);
-            var responseString = await SendPostRequestAsync(req, cancellationToken);
+            var responseString = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var apiTrueOnSuccessResponse = JsonConvert.DeserializeObject<ApiTrueOnSuccessResponse>(responseString);
             return apiTrueOnSuccessResponse;
         }
@@ -328,7 +328,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// Send an Api.CloseTicket Request using the Request from the ApiRequestFactory
         /// </summary>
         /// <param name="ticketId">ticket id (28 chars)</param>
-        public ApiTrueOnSuccessResponse ApiCloseTicket(string ticketId) => ApiCloseTicketAsync(ticketId).GetAwaiter().GetResult();
+        public ApiTrueOnSuccessResponse ApiCloseTicket(string ticketId) => Task.Run(() => ApiCloseTicketAsync(ticketId)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send an Api.CloseTicket Request using the Request from the ApiRequestFactory
@@ -336,14 +336,14 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="ticket">ticket containing ticket id (28 chars)</param>
         /// <param name="cancellationToken">Cancellation token to cancel pending requests.</param>
         /// <returns>True to indicate Success</returns>
-        public async Task<ApiTrueOnSuccessResponse> ApiCloseTicketAsync(ApiTicket ticket, CancellationToken cancellationToken = default(CancellationToken)) => await ApiCloseTicketAsync(ticket.Id, cancellationToken);
+        public async Task<ApiTrueOnSuccessResponse> ApiCloseTicketAsync(ApiTicket ticket, CancellationToken cancellationToken = default(CancellationToken)) => await ApiCloseTicketAsync(ticket.Id, cancellationToken).ConfigureAwait(false);
 
         /// <summary>
         /// Send an Api.CloseTicket Request using the Request from the ApiRequestFactory
         /// </summary>
         /// <param name="ticket">ticket containing ticket id (28 chars)</param>
         /// <returns>True to indicate Success</returns>
-        public ApiTrueOnSuccessResponse ApiCloseTicket(ApiTicket ticket) => ApiCloseTicketAsync(ticket).GetAwaiter().GetResult();
+        public ApiTrueOnSuccessResponse ApiCloseTicket(ApiTicket ticket) => Task.Run(() => ApiCloseTicketAsync(ticket)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send an Api.ChangePassword request
@@ -355,7 +355,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <returns>True if changing password for the user was successful</returns>
         public async Task<ApiTrueOnSuccessResponse> ApiChangePasswordAsync(string username, string currentPassword, string newPassword, CancellationToken cancellationToken = default(CancellationToken))
         {
-            return await ApiChangePasswordBaseAsync(username, currentPassword, newPassword, null, cancellationToken);
+            return await ApiChangePasswordBaseAsync(username, currentPassword, newPassword, null, cancellationToken).ConfigureAwait(false);
         }
 
         /// <summary>
@@ -369,7 +369,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <returns>True if changing password for the user was successful</returns>
         public async Task<ApiTrueOnSuccessResponse> ApiChangePasswordAsync(string username, string currentPassword, string newPassword, ApiAuthenticationMode mode, CancellationToken cancellationToken = default(CancellationToken))
         {
-            return await ApiChangePasswordBaseAsync(username, currentPassword, newPassword, mode, cancellationToken);
+            return await ApiChangePasswordBaseAsync(username, currentPassword, newPassword, mode, cancellationToken).ConfigureAwait(false);
         }
 
         /// <summary>
@@ -384,7 +384,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         private async Task<ApiTrueOnSuccessResponse> ApiChangePasswordBaseAsync(string username, string currentPassword, string newPassword, ApiAuthenticationMode? mode = null, CancellationToken cancellationToken = default(CancellationToken))
         {
             var req = _apiRequestFactory.GetApiChangePasswordRequest(username, currentPassword, newPassword, mode);
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var responseObj = JsonConvert.DeserializeObject<ApiTrueOnSuccessResponse>(response);
             return responseObj;
         }
@@ -397,7 +397,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="mode">The mode defines where the password change shall be performed on. If null, the PLC will treat it as local.</param>
         /// <returns>True if changing password for the user was successful</returns>
         public ApiTrueOnSuccessResponse ApiChangePassword(string username, string currentPassword, string newPassword, ApiAuthenticationMode mode) =>
-            ApiChangePasswordAsync(username, currentPassword, newPassword, mode).GetAwaiter().GetResult();
+            Task.Run(() => ApiChangePasswordAsync(username, currentPassword, newPassword, mode)).GetAwaiter().GetResult();
         /// <summary>
         /// Send an Api.ChangePassword request
         /// </summary>
@@ -406,7 +406,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="newPassword">The new password for the user</param>
         /// <returns>True if changing password for the user was successful</returns>
         public ApiTrueOnSuccessResponse ApiChangePassword(string username, string currentPassword, string newPassword) =>
-            ApiChangePasswordAsync(username, currentPassword, newPassword).GetAwaiter().GetResult();
+            Task.Run(() => ApiChangePasswordAsync(username, currentPassword, newPassword)).GetAwaiter().GetResult();
         /// <summary>
         /// Send an Api.GetCertificateUrl Request using the Request from the ApiRequestFactory
         /// </summary>
@@ -414,7 +414,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiSingleStringResponse> ApiGetCertificateUrlAsync(CancellationToken cancellationToken = default(CancellationToken))
         {
             var req = _apiRequestFactory.GetApiGetCertificateUrlRequest();
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             if (!response.Contains("/MiniWebCA_Cer.crt"))
             {
                 _logger?.LogWarning("unexpected response: " + response + " for Api.GetCertificateUrl!");
@@ -425,7 +425,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// Send an Api.GetCertificateUrl Request using the Request from the ApiRequestFactory
         /// </summary>
         /// <returns>ApiSingleStringResponse that contians the URL to the certificate</returns>
-        public ApiSingleStringResponse ApiGetCertificateUrl() => ApiGetCertificateUrlAsync().GetAwaiter().GetResult();
+        public ApiSingleStringResponse ApiGetCertificateUrl() => Task.Run(() => ApiGetCertificateUrlAsync()).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send an Api.GetPermissions Request using the Request from the ApiRequestFactory
@@ -435,7 +435,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiArrayOfApiClassResponse> ApiGetPermissionsAsync(CancellationToken cancellationToken = default)
         {
             var req = _apiRequestFactory.GetApiGetPermissionsRequest();
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             return JsonConvert.DeserializeObject<ApiArrayOfApiClassResponse>(response);
         }
         /// <summary>
@@ -445,7 +445,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiGetQuantityStructuresResponse> ApiGetQuantityStructuresAsync(CancellationToken cancellationToken = default)
         {
             var req = _apiRequestFactory.GetApiGetQuantityStructuresRequest();
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             return JsonConvert.DeserializeObject<ApiGetQuantityStructuresResponse>(response);
         }
 
@@ -453,13 +453,13 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// Send an Api.GetQuantityStructures Request  
         /// </summary>
         /// <returns>A QuantityStructure object</returns>
-        public ApiGetQuantityStructuresResponse ApiGetQuantityStructures() => ApiGetQuantityStructuresAsync().GetAwaiter().GetResult();
+        public ApiGetQuantityStructuresResponse ApiGetQuantityStructures() => Task.Run(() => ApiGetQuantityStructuresAsync()).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send an Api.GetPermissions Request using the Request from the ApiRequestFactory
         /// </summary>
         /// <returns>Array of ApiClass (in this case permissions)</returns>
-        public ApiArrayOfApiClassResponse ApiGetPermissions() => ApiGetPermissionsAsync().GetAwaiter().GetResult();
+        public ApiArrayOfApiClassResponse ApiGetPermissions() => Task.Run(() => ApiGetPermissionsAsync()).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send an Api.Logout Request using the Request from the ApiRequestFactory
@@ -469,7 +469,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTrueOnSuccessResponse> ApiLogoutAsync(CancellationToken cancellationToken = default)
         {
             var req = _apiRequestFactory.GetApiLogoutRequest();
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var responseObj = JsonConvert.DeserializeObject<ApiTrueOnSuccessResponse>(response);
             _httpClient.DefaultRequestHeaders.Remove("X-Auth-Token");
             return responseObj;
@@ -478,7 +478,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// Send an Api.Logout Request using the Request from the ApiRequestFactory
         /// </summary>
         /// <returns>True to indicate success</returns>
-        public ApiTrueOnSuccessResponse ApiLogout() => ApiLogoutAsync().GetAwaiter().GetResult();
+        public ApiTrueOnSuccessResponse ApiLogout() => Task.Run(() => ApiLogoutAsync()).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send an Api.Ping Request using the Request from the ApiRequestFactory
@@ -487,7 +487,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiSingleStringResponse> ApiPingAsync(CancellationToken cancellationToken = default)
         {
             var req = _apiRequestFactory.GetApiPingRequest();
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var responseObj = JsonConvert.DeserializeObject<ApiSingleStringResponse>(response);
             return responseObj;
         }
@@ -495,7 +495,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// Send an Api.Ping Request using the Request from the ApiRequestFactory
         /// </summary>
         /// <returns>ApiSingleStringResponse - an Id that'll stay the same for the users session</returns>
-        public ApiSingleStringResponse ApiPing() => ApiPingAsync().GetAwaiter().GetResult();
+        public ApiSingleStringResponse ApiPing() => Task.Run(() => ApiPingAsync()).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send an Api.Version Request using the Request from the ApiRequestFactory
@@ -504,7 +504,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiDoubleResponse> ApiVersionAsync(CancellationToken cancellationToken = default)
         {
             var req = _apiRequestFactory.GetApiVersionRequest();
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var responseObj = JsonConvert.DeserializeObject<ApiDoubleResponse>(response);
             return responseObj;
         }
@@ -512,7 +512,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// Send an Api.Version Request using the Request from the ApiRequestFactory
         /// </summary>
         /// <returns>a double that contains the value for the current ApiVersion</returns>
-        public ApiDoubleResponse ApiVersion() => ApiVersionAsync().GetAwaiter().GetResult();
+        public ApiDoubleResponse ApiVersion() => Task.Run(() => ApiVersionAsync()).GetAwaiter().GetResult();
 
         /// <summary>
         /// Perform a service data download on the corresponding module with hwid
@@ -523,7 +523,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTicketIdResponse> ModulesDownloadServiceDataAsync(uint hwid, CancellationToken cancellationToken = default)
         {
             var req = _apiRequestFactory.GetModulesDownloadServiceData(hwid);
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var responseObj = JsonConvert.DeserializeObject<ApiTicketIdResponse>(response);
             return responseObj;
         }
@@ -534,7 +534,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="hwid">The HWID of a node (module) for which a service data file can be downloaded</param>
         /// <returns>Ticket to use for downloading the service data</returns>
         public ApiTicketIdResponse ModulesDownloadServiceData(uint hwid) =>
-            ModulesDownloadServiceDataAsync(hwid).GetAwaiter().GetResult();
+            Task.Run(() => ModulesDownloadServiceDataAsync(hwid)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Perform a service data download on the corresponding module with hwid
@@ -544,7 +544,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <returns>Ticket to use for downloading the service data</returns>
         public async Task<ApiTicketIdResponse> ModulesDownloadServiceDataAsync(ApiPlcHwId hwid, CancellationToken cancellationToken = default)
         {
-            return await ModulesDownloadServiceDataAsync((uint)hwid, cancellationToken);
+            return await ModulesDownloadServiceDataAsync((uint)hwid, cancellationToken).ConfigureAwait(false);
         }
         /// <summary>
         /// Perform a service data download on the corresponding module with hwid
@@ -552,7 +552,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="hwid">The HWID of a node (module) for which a service data file can be downloaded</param>
         /// <returns>Ticket to use for downloading the service data</returns>
         public ApiTicketIdResponse ModulesDownloadServiceData(ApiPlcHwId hwid) =>
-            ModulesDownloadServiceDataAsync(hwid).GetAwaiter().GetResult();
+            Task.Run(() => ModulesDownloadServiceDataAsync(hwid)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a Plc.ReadOperatingMode Request using the Request from the ApiRequestFactory
@@ -563,7 +563,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiReadOperatingModeResponse> PlcReadOperatingModeAsync(ApiPlcRedundancyId redundancyId = ApiPlcRedundancyId.StandardPLC, CancellationToken cancellationToken = default)
         {
             var req = _apiRequestFactory.GetApiPlcReadOperatingModeRequest(redundancyId);
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var responseObj = JsonConvert.DeserializeObject<ApiReadOperatingModeResponse>(response);
             return responseObj;
         }
@@ -572,7 +572,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// </summary>
         /// <param name="redundancyId">In an R/H system, a PLC with ID 1 (primary) or 2 (backup). For standard PLCs, enum value 0 (StandardPLC) is required.</param>
         /// <returns>The current Plc OperatingMode</returns>
-        public ApiReadOperatingModeResponse PlcReadOperatingMode(ApiPlcRedundancyId redundancyId = ApiPlcRedundancyId.StandardPLC) => PlcReadOperatingModeAsync(redundancyId).GetAwaiter().GetResult();
+        public ApiReadOperatingModeResponse PlcReadOperatingMode(ApiPlcRedundancyId redundancyId = ApiPlcRedundancyId.StandardPLC) => Task.Run(() => PlcReadOperatingModeAsync(redundancyId)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a Plc.RequestChangeOperatingMode Request using the Request from the ApiRequestFactory
@@ -586,7 +586,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTrueOnSuccessResponse> PlcRequestChangeOperatingModeAsync(ApiPlcOperatingMode plcOperatingMode, ApiPlcRedundancyId redundancyId = ApiPlcRedundancyId.StandardPLC, CancellationToken cancellationToken = default(CancellationToken))
         {
             var req = _apiRequestFactory.GetApiPlcRequestChangeOperatingModeRequest(plcOperatingMode, redundancyId);
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var responseObj = JsonConvert.DeserializeObject<ApiTrueOnSuccessResponse>(response);
             return responseObj;
         }
@@ -599,7 +599,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="plcOperatingMode">Plc Operating mode wanted</param>
         /// <returns>valid plcOperatingModes are: "run", "stop" - others will lead to an invalid params exception.</returns>
         public ApiTrueOnSuccessResponse PlcRequestChangeOperatingMode(ApiPlcOperatingMode plcOperatingMode, ApiPlcRedundancyId redundancyId = ApiPlcRedundancyId.StandardPLC)
-            => PlcRequestChangeOperatingModeAsync(plcOperatingMode, redundancyId).GetAwaiter().GetResult();
+            => Task.Run(() => PlcRequestChangeOperatingModeAsync(plcOperatingMode, redundancyId)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a PlcProgram.Browse Request using the Request from the ApiRequestFactory
@@ -622,7 +622,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiPlcProgramBrowseResponse> PlcProgramBrowseAsync(ApiPlcProgramBrowseMode plcProgramBrowseMode, string var = null, CancellationToken cancellationToken = default(CancellationToken))
         {
             var req = _apiRequestFactory.GetApiPlcProgramBrowseRequest(plcProgramBrowseMode, var);
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var responseObj = JsonConvert.DeserializeObject<ApiPlcProgramBrowseResponse>(response);
             return responseObj;
         }
@@ -643,7 +643,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// sucht die Variable und liefert eine Liste an Kind-Variablen und Metadaten.</param>
         /// <param name="plcProgramBrowseMode"></param>
         /// <returns>PlcProgramBrowseResponse: An Array of ApiPlcProgramData</returns>
-        public ApiPlcProgramBrowseResponse PlcProgramBrowse(ApiPlcProgramBrowseMode plcProgramBrowseMode, string var = null) => PlcProgramBrowseAsync(plcProgramBrowseMode, var).GetAwaiter().GetResult();
+        public ApiPlcProgramBrowseResponse PlcProgramBrowse(ApiPlcProgramBrowseMode plcProgramBrowseMode, string var = null) => Task.Run(() => PlcProgramBrowseAsync(plcProgramBrowseMode, var)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a PlcProgram.Browse Request using the Request from the ApiRequestFactory
@@ -666,7 +666,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiPlcProgramBrowseResponse> PlcProgramBrowseAsync(ApiPlcProgramBrowseMode plcProgramBrowseMode, ApiPlcProgramData var, CancellationToken cancellationToken = default(CancellationToken))
         {
             string varName = var.GetVarNameForMethods();
-            return await PlcProgramBrowseAsync(plcProgramBrowseMode, varName, cancellationToken);
+            return await PlcProgramBrowseAsync(plcProgramBrowseMode, varName, cancellationToken).ConfigureAwait(false);
         }
         /// <summary>
         /// Send a PlcProgram.Browse Request using the Request from the ApiRequestFactory
@@ -685,13 +685,13 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// sucht die Variable und liefert eine Liste an Kind-Variablen und Metadaten.</param>
         /// <param name="plcProgramBrowseMode"></param>
         /// <returns>PlcProgramBrowseResponse: An Array of ApiPlcProgramData</returns>
-        public ApiPlcProgramBrowseResponse PlcProgramBrowse(ApiPlcProgramBrowseMode plcProgramBrowseMode, ApiPlcProgramData var) => PlcProgramBrowseAsync(plcProgramBrowseMode, var).GetAwaiter().GetResult();
+        public ApiPlcProgramBrowseResponse PlcProgramBrowse(ApiPlcProgramBrowseMode plcProgramBrowseMode, ApiPlcProgramData var) => Task.Run(() => PlcProgramBrowseAsync(plcProgramBrowseMode, var)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a PlcProgram.Browse request for the code blocks.
         /// </summary>
         /// <returns>ApiPlcProgramBrowseCodeBlocksResponse: A collection of ApiPlcProgramBrowseCodeBlocksData objects.</returns>
-        public ApiPlcProgramBrowseCodeBlocksResponse PlcProgramBrowseCodeBlocks() => PlcProgramBrowseCodeBlocksAsync().GetAwaiter().GetResult();
+        public ApiPlcProgramBrowseCodeBlocksResponse PlcProgramBrowseCodeBlocks() => Task.Run(() => PlcProgramBrowseCodeBlocksAsync()).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a PlcProgram.Browse request for the code blocks.
@@ -701,7 +701,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiPlcProgramBrowseCodeBlocksResponse> PlcProgramBrowseCodeBlocksAsync(CancellationToken cancellationToken = default(CancellationToken))
         {
             var req = _apiRequestFactory.GetApiPlcProgramBrowseCodeBlocksRequest();
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var responseObj = JsonConvert.DeserializeObject<ApiPlcProgramBrowseCodeBlocksResponse>(response);
             return responseObj;
         }
@@ -710,7 +710,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// Send a PlcProgram.DownloadProfilingData request.
         /// </summary>
         /// <returns>ApiSingleStringResponse: Object containing the ticket ID for the data download.</returns>
-        public ApiSingleStringResponse PlcProgramDownloadProfilingData() => PlcProgramDownloadProfilingDataAsync().GetAwaiter().GetResult();
+        public ApiSingleStringResponse PlcProgramDownloadProfilingData() => Task.Run(() => PlcProgramDownloadProfilingDataAsync()).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a PlcProgram.DownloadProfilingData request.
@@ -720,7 +720,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiSingleStringResponse> PlcProgramDownloadProfilingDataAsync(CancellationToken cancellationToken = default(CancellationToken))
         {
             var req = _apiRequestFactory.GetApiPlcProgramDownloadProfilingDataRequest();
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var responseObj = JsonConvert.DeserializeObject<ApiSingleStringResponse>(response);
             return responseObj;
         }
@@ -746,7 +746,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiResultResponse<T>> PlcProgramReadAsync<T>(string var, ApiPlcDataRepresentation? plcProgramReadMode = null, CancellationToken cancellationToken = default(CancellationToken))
         {
             var req = _apiRequestFactory.GetApiPlcProgramReadRequest(var, plcProgramReadMode);
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var responseObj = JsonConvert.DeserializeObject<ApiResultResponse<T>>(response);
             return responseObj;
         }
@@ -767,7 +767,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// • "raw": liefert Variablenwerte gemäß der Darstellung "raw"
         /// in Kapitel "Unterstützte Datentypen"</param>
         /// <returns>ApiPlcProgramReadResponse: object with the value for the variables value to be read</returns>
-        public ApiResultResponse<T> PlcProgramRead<T>(ApiPlcProgramData var, ApiPlcDataRepresentation? plcProgramReadMode = null) => PlcProgramReadAsync<T>(var, plcProgramReadMode).GetAwaiter().GetResult();
+        public ApiResultResponse<T> PlcProgramRead<T>(ApiPlcProgramData var, ApiPlcDataRepresentation? plcProgramReadMode = null) => Task.Run(() => PlcProgramReadAsync<T>(var, plcProgramReadMode)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a PlcProgram.Browse Request using the Request from the ApiRequestFactory
@@ -793,7 +793,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         {
             //RequestParameterChecker.CheckPlcProgramReadOrWriteDataType(var.Datatype, true);
             string varName = var.GetVarNameForMethods();
-            return await PlcProgramReadAsync<T>(varName, plcProgramReadMode, cancellationToken);
+            return await PlcProgramReadAsync<T>(varName, plcProgramReadMode, cancellationToken).ConfigureAwait(false);
         }
         /// <summary>
         /// Send a PlcProgram.Browse Request using the Request from the ApiRequestFactory
@@ -814,7 +814,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// in Kapitel "Unterstützte Datentypen"</param>
         /// <returns>ApiPlcProgramReadResponse: object with the value for the variables value to be read</returns>
         /// <exception cref="ApiInvalidArrayIndexException">will be thrown if a ApiPlcProgramDatathat is an array will be given without an index</exception>
-        public ApiResultResponse<T> PlcProgramRead<T>(string var, ApiPlcDataRepresentation? plcProgramReadMode = null) => PlcProgramReadAsync<T>(var, plcProgramReadMode).GetAwaiter().GetResult();
+        public ApiResultResponse<T> PlcProgramRead<T>(string var, ApiPlcDataRepresentation? plcProgramReadMode = null) => Task.Run(() => PlcProgramReadAsync<T>(var, plcProgramReadMode)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a PlcProgram.Read Request for multiple variables at once using an Api Bulk Request
@@ -903,7 +903,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
             string varName = var.GetVarNameForMethods();
             // ApiRequestFactory.CheckPlcProgramReadOrWriteDataType(var.Datatype); will also be called by GetApiPlcProgramWriteValueToBeSet!
             var writeVal = _apiRequestFactory.GetApiPlcProgramWriteValueToBeSet(var.Datatype, valueToBeSet);
-            return await PlcProgramWriteAsync(varName, writeVal, plcProgramWriteMode, cancellationToken);
+            return await PlcProgramWriteAsync(varName, writeVal, plcProgramWriteMode, cancellationToken).ConfigureAwait(false);
         }
         /// <summary>
         /// Send a PlcProgram.Write Request using the Request from the ApiRequestFactory
@@ -917,7 +917,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <returns>true to indicate success</returns>
         /// <exception cref="ApiInvalidArrayIndexException">will be thrown if a ApiPlcProgramDatathat is an array will be given without an index</exception>
         public ApiTrueOnSuccessResponse PlcProgramWrite(ApiPlcProgramData var, object valueToBeSet, ApiPlcDataRepresentation? plcProgramWriteMode = null)
-            => PlcProgramWriteAsync(var, valueToBeSet, plcProgramWriteMode).GetAwaiter().GetResult();
+            => Task.Run(() => PlcProgramWriteAsync(var, valueToBeSet, plcProgramWriteMode)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a PlcProgram.Write Request using the Request from the ApiRequestFactory
@@ -933,7 +933,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTrueOnSuccessResponse> PlcProgramWriteAsync(string var, object valueToBeSet, ApiPlcDataRepresentation? plcProgramWriteMode = null, CancellationToken cancellationToken = default(CancellationToken))
         {
             var req = _apiRequestFactory.GetApiPlcProgramWriteRequest(var, valueToBeSet, plcProgramWriteMode);
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var responseObj = JsonConvert.DeserializeObject<ApiTrueOnSuccessResponse>(response);
             return responseObj;
         }
@@ -948,7 +948,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <returns>true to indicate success</returns>
         /// <exception cref="ApiInvalidArrayIndexException">will be thrown if a ApiPlcProgramDatathat is an array will be given without an index</exception>
         public ApiTrueOnSuccessResponse PlcProgramWrite(string var, object valueToBeSet, ApiPlcDataRepresentation? plcProgramWriteMode = null)
-            => PlcProgramWriteAsync(var, valueToBeSet, plcProgramWriteMode).GetAwaiter().GetResult();
+            => Task.Run(() => PlcProgramWriteAsync(var, valueToBeSet, plcProgramWriteMode)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.Browse Request using the Request from the ApiRequestFactory
@@ -959,7 +959,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// Applications: Array of ApiWebAppdata containing one element: the webappdata that has been requested</returns>
         public async Task<ApiWebAppBrowseResponse> WebAppBrowseAsync(ApiWebAppData webAppData, CancellationToken cancellationToken = default(CancellationToken))
         {
-            return await WebAppBrowseAsync(webAppData.Name, cancellationToken);
+            return await WebAppBrowseAsync(webAppData.Name, cancellationToken).ConfigureAwait(false);
         }
         /// <summary>
         /// Send a WebApp.Browse Request using the Request from the ApiRequestFactory
@@ -967,7 +967,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="webAppData">webappdata that should be requested</param>
         /// <returns>ApiWebAppBrowseResponse: Containing WebAppBrowseResult: Max_Applications:uint, 
         /// Applications: Array of ApiWebAppdata containing one element: the webappdata that has been requested</returns>
-        public ApiWebAppBrowseResponse WebAppBrowse(ApiWebAppData webAppData) => WebAppBrowseAsync(webAppData).GetAwaiter().GetResult();
+        public ApiWebAppBrowseResponse WebAppBrowse(ApiWebAppData webAppData) => Task.Run(() => WebAppBrowseAsync(webAppData)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.Browse Request using the Request from the ApiRequestFactory
@@ -979,7 +979,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiWebAppBrowseResponse> WebAppBrowseAsync(string webAppName = null, CancellationToken cancellationToken = default(CancellationToken))
         {
             var req = _apiRequestFactory.GetApiWebAppBrowseRequest(webAppName);
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var responseObj = JsonConvert.DeserializeObject<ApiWebAppBrowseResponse>(response);
             return responseObj;
         }
@@ -989,7 +989,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="webAppName">webapp name in case only one is requested</param>
         /// <returns>ApiWebAppBrowseResponse: Containing WebAppBrowseResult: Max_Applications:uint, 
         /// Applications: Array of ApiWebAppdata containing one element: the webappdata that has been requested</returns>
-        public ApiWebAppBrowseResponse WebAppBrowse(string webAppName = null) => WebAppBrowseAsync(webAppName).GetAwaiter().GetResult();
+        public ApiWebAppBrowseResponse WebAppBrowse(string webAppName = null) => Task.Run(() => WebAppBrowseAsync(webAppName)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.BrowseResources Request using the Request from the ApiRequestFactory
@@ -1005,7 +1005,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiWebAppBrowseResourcesResponse> WebAppBrowseResourcesAsync(string webAppName, string resourceName = null, CancellationToken cancellationToken = default(CancellationToken))
         {
             var req = _apiRequestFactory.GetApiWebAppBrowseResourcesRequest(webAppName, resourceName);
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var responseObj = JsonConvert.DeserializeObject<ApiWebAppBrowseResourcesResponse>(response);
             return responseObj;
         }
@@ -1019,7 +1019,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="resourceName">If given only that resource will be inside the array (in case it exists)</param>
         /// <returns>ApiWebAppBrowseResourcesResponse:containing ApiWebAppBrowseResourcesResult: Max_Resources:uint,
         /// Resources:Array of ApiWebAppResource (only 1 if one is requested)</returns>
-        public ApiWebAppBrowseResourcesResponse WebAppBrowseResources(string webAppName, string resourceName = null) => WebAppBrowseResourcesAsync(webAppName, resourceName).GetAwaiter().GetResult();
+        public ApiWebAppBrowseResourcesResponse WebAppBrowseResources(string webAppName, string resourceName = null) => Task.Run(() => WebAppBrowseResourcesAsync(webAppName, resourceName)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.BrowseResources Request using the Request from the ApiRequestFactory
@@ -1034,7 +1034,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// Resources:Array of ApiWebAppResource (only 1 if one is requested)</returns>
         public async Task<ApiWebAppBrowseResourcesResponse> WebAppBrowseResourcesAsync(ApiWebAppData webApp, string resourceName = null, CancellationToken cancellationToken = default(CancellationToken))
         {
-            return await WebAppBrowseResourcesAsync(webApp.Name, resourceName, cancellationToken);
+            return await WebAppBrowseResourcesAsync(webApp.Name, resourceName, cancellationToken).ConfigureAwait(false);
         }
         /// <summary>
         /// Send a WebApp.BrowseResources Request using the Request from the ApiRequestFactory
@@ -1046,7 +1046,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="resourceName">If given only that resource will be inside the array (in case it exists)</param>
         /// <returns>ApiWebAppBrowseResourcesResponse:containing ApiWebAppBrowseResourcesResult: Max_Resources:uint,
         /// Resources:Array of ApiWebAppResource (only 1 if one is requested)</returns>
-        public ApiWebAppBrowseResourcesResponse WebAppBrowseResources(ApiWebAppData webApp, string resourceName = null) => WebAppBrowseResourcesAsync(webApp, resourceName).GetAwaiter().GetResult();
+        public ApiWebAppBrowseResourcesResponse WebAppBrowseResources(ApiWebAppData webApp, string resourceName = null) => Task.Run(() => WebAppBrowseResourcesAsync(webApp, resourceName)).GetAwaiter().GetResult();
         /// <summary>
         /// Send a WebApp.BrowseResources Request using the Request from the ApiRequestFactory
         /// Will return the Api Response "straight away"
@@ -1060,7 +1060,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// Resources:Array of ApiWebAppResource (only 1 if one is requested)</returns>
         public async Task<ApiWebAppBrowseResourcesResponse> WebAppBrowseResourcesAsync(string webAppName, ApiWebAppResource resource, CancellationToken cancellationToken = default(CancellationToken))
         {
-            return await WebAppBrowseResourcesAsync(webAppName, resource.Name, cancellationToken);
+            return await WebAppBrowseResourcesAsync(webAppName, resource.Name, cancellationToken).ConfigureAwait(false);
         }
         /// <summary>
         /// Send a WebApp.BrowseResources Request using the Request from the ApiRequestFactory
@@ -1072,7 +1072,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="resource">resource.Name to browse for</param>
         /// <returns>ApiWebAppBrowseResourcesResponse:containing ApiWebAppBrowseResourcesResult: Max_Resources:uint,
         /// Resources:Array of ApiWebAppResource (only 1 if one is requested)</returns>
-        public ApiWebAppBrowseResourcesResponse WebAppBrowseResources(string webAppName, ApiWebAppResource resource) => WebAppBrowseResourcesAsync(webAppName, resource).GetAwaiter().GetResult();
+        public ApiWebAppBrowseResourcesResponse WebAppBrowseResources(string webAppName, ApiWebAppResource resource) => Task.Run(() => WebAppBrowseResourcesAsync(webAppName, resource)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.BrowseResources Request using the Request from the ApiRequestFactory
@@ -1087,7 +1087,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// Resources:Array of ApiWebAppResource (only 1 if one is requested)</returns>
         public async Task<ApiWebAppBrowseResourcesResponse> WebAppBrowseResourcesAsync(ApiWebAppData webApp, ApiWebAppResource resource, CancellationToken cancellationToken = default(CancellationToken))
         {
-            return await WebAppBrowseResourcesAsync(webApp.Name, resource.Name, cancellationToken);
+            return await WebAppBrowseResourcesAsync(webApp.Name, resource.Name, cancellationToken).ConfigureAwait(false);
         }
         /// <summary>
         /// Send a WebApp.BrowseResources Request using the Request from the ApiRequestFactory
@@ -1099,7 +1099,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="resource">resource.Name to browse for</param>
         /// <returns>ApiWebAppBrowseResourcesResponse:containing ApiWebAppBrowseResourcesResult: Max_Resources:uint,
         /// Resources:Array of ApiWebAppResource (only 1 if one is requested)</returns>
-        public ApiWebAppBrowseResourcesResponse WebAppBrowseResources(ApiWebAppData webApp, ApiWebAppResource resource) => WebAppBrowseResourcesAsync(webApp, resource).GetAwaiter().GetResult();
+        public ApiWebAppBrowseResourcesResponse WebAppBrowseResources(ApiWebAppData webApp, ApiWebAppResource resource) => Task.Run(() => WebAppBrowseResourcesAsync(webApp, resource)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.Create Request using the Request from the ApiRequestFactory
@@ -1111,7 +1111,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTrueOnSuccessResponse> WebAppCreateAsync(string webAppName, ApiWebAppState? apiWebAppState = null, CancellationToken cancellationToken = default(CancellationToken))
         {
             var req = _apiRequestFactory.GetApiWebAppCreateRequest(webAppName, apiWebAppState);
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var responseObj = JsonConvert.DeserializeObject<ApiTrueOnSuccessResponse>(response);
             return responseObj;
         }
@@ -1121,7 +1121,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="webAppName">webapp name for the app to be created</param>
         /// <param name="apiWebAppState">optional parameter: state the webapp should be in</param>
         /// <returns>true to indicate success</returns>
-        public ApiTrueOnSuccessResponse WebAppCreate(string webAppName, ApiWebAppState? apiWebAppState = null) => WebAppCreateAsync(webAppName, apiWebAppState).GetAwaiter().GetResult();
+        public ApiTrueOnSuccessResponse WebAppCreate(string webAppName, ApiWebAppState? apiWebAppState = null) => Task.Run(() => WebAppCreateAsync(webAppName, apiWebAppState)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.Create Request using the Request from the ApiRequestFactory
@@ -1132,14 +1132,14 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTrueOnSuccessResponse> WebAppCreateAsync(ApiWebAppData webApp, CancellationToken cancellationToken = default(CancellationToken))
         {
             // ApiRequestFactory.CheckState(webApp.State); will be called in WebAppCreate in Factory.GetApiWebAppCreateRequest
-            return await WebAppCreateAsync(webApp.Name, webApp.State, cancellationToken);
+            return await WebAppCreateAsync(webApp.Name, webApp.State, cancellationToken).ConfigureAwait(false);
         }
         /// <summary>
         /// Send a WebApp.Create Request using the Request from the ApiRequestFactory
         /// </summary>
         /// <param name="webApp">containing information about name and state for the app to be created</param>
         /// <returns>true to indicate success</returns>
-        public ApiTrueOnSuccessResponse WebAppCreate(ApiWebAppData webApp) => WebAppCreateAsync(webApp).GetAwaiter().GetResult();
+        public ApiTrueOnSuccessResponse WebAppCreate(ApiWebAppData webApp) => Task.Run(() => WebAppCreateAsync(webApp)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.CreateResource Request using the Request from the ApiRequestFactory
@@ -1157,7 +1157,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         {
             var req = _apiRequestFactory.GetApiWebAppCreateResourceRequest(webAppName, resourceName, media_type,
                 last_modified, apiWebAppResourceVisibility, etag);
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var responseObj = JsonConvert.DeserializeObject<ApiTicketIdResponse>(response);
             return responseObj;
         }
@@ -1172,7 +1172,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="etag">you can provide an etag as identification,... for your resource</param>
         /// <returns>TicketId for the Ticketing Endpoint to perform the Upload on</returns>
         public ApiTicketIdResponse WebAppCreateResource(string webAppName, string resourceName, string media_type, string last_modified, ApiWebAppResourceVisibility? apiWebAppResourceVisibility = null, string etag = null)
-            => WebAppCreateResourceAsync(webAppName, resourceName, media_type, last_modified, apiWebAppResourceVisibility, etag).GetAwaiter().GetResult();
+            => Task.Run(() => WebAppCreateResourceAsync(webAppName, resourceName, media_type, last_modified, apiWebAppResourceVisibility, etag)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.CreateResource Request using the Request from the ApiRequestFactory
@@ -1188,7 +1188,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTicketIdResponse> WebAppCreateResourceAsync(ApiWebAppData webApp, string resourceName, string media_type,
             string last_modified, ApiWebAppResourceVisibility? apiWebAppResourceVisibility = null, string etag = null, CancellationToken cancellationToken = default(CancellationToken))
         {
-            return await WebAppCreateResourceAsync(webApp.Name, resourceName, media_type, last_modified, apiWebAppResourceVisibility, etag, cancellationToken);
+            return await WebAppCreateResourceAsync(webApp.Name, resourceName, media_type, last_modified, apiWebAppResourceVisibility, etag, cancellationToken).ConfigureAwait(false);
         }
         /// <summary>
         /// Send a WebApp.CreateResource Request using the Request from the ApiRequestFactory
@@ -1201,7 +1201,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="etag">you can provide an etag as identification,... for your resource</param>
         /// <returns>TicketId for the Ticketing Endpoint to perform the Upload on</returns>
         public ApiTicketIdResponse WebAppCreateResource(ApiWebAppData webApp, string resourceName, string media_type, string last_modified, ApiWebAppResourceVisibility? apiWebAppResourceVisibility = null, string etag = null)
-            => WebAppCreateResourceAsync(webApp, resourceName, media_type, last_modified, apiWebAppResourceVisibility, etag).GetAwaiter().GetResult();
+            => Task.Run(() => WebAppCreateResourceAsync(webApp, resourceName, media_type, last_modified, apiWebAppResourceVisibility, etag)).GetAwaiter().GetResult();
         /// <summary>
         /// Send a WebApp.CreateResource Request using the Request from the ApiRequestFactory
         /// </summary>
@@ -1217,7 +1217,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTicketIdResponse> WebAppCreateResourceAsync(string webAppName, ApiWebAppResource resource, CancellationToken cancellationToken = default(CancellationToken))
         {
             return await WebAppCreateResourceAsync(webAppName, resource.Name, resource.Media_type,
-                resource.Last_modified.ToString(DateTimeFormatting.ApiDateTimeFormat), resource.Visibility, resource.Etag, cancellationToken);
+                resource.Last_modified.ToString(DateTimeFormatting.ApiDateTimeFormat), resource.Visibility, resource.Etag, cancellationToken).ConfigureAwait(false);
         }
         /// <summary>
         /// Send a WebApp.CreateResource Request using the Request from the ApiRequestFactory
@@ -1230,7 +1230,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// Visibility:     resource visibility (protect your confidential data)
         /// Etag:           you can provide an etag as identification,... for your resource</param>
         /// <returns>TicketId for the Ticketing Endpoint to perform the Upload on</returns>
-        public ApiTicketIdResponse WebAppCreateResource(string webAppName, ApiWebAppResource resource) => WebAppCreateResourceAsync(webAppName, resource).GetAwaiter().GetResult();
+        public ApiTicketIdResponse WebAppCreateResource(string webAppName, ApiWebAppResource resource) => Task.Run(() => WebAppCreateResourceAsync(webAppName, resource)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.CreateResource Request using the Request from the ApiRequestFactory
@@ -1247,7 +1247,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTicketIdResponse> WebAppCreateResourceAsync(ApiWebAppData webApp, ApiWebAppResource resource, CancellationToken cancellationToken = default(CancellationToken))
         {
             return await WebAppCreateResourceAsync(webApp.Name, resource.Name, resource.Media_type,
-                resource.Last_modified.ToString(DateTimeFormatting.ApiDateTimeFormat), resource.Visibility, resource.Etag, cancellationToken);
+                resource.Last_modified.ToString(DateTimeFormatting.ApiDateTimeFormat), resource.Visibility, resource.Etag, cancellationToken).ConfigureAwait(false);
         }
         /// <summary>
         /// Send a WebApp.CreateResource Request using the Request from the ApiRequestFactory
@@ -1260,7 +1260,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// Visibility:     resource visibility (protect your confidential data)
         /// Etag:           you can provide an etag as identification,... for your resource</param>
         /// <returns>TicketId for the Ticketing Endpoint to perform the Upload on</returns>
-        public ApiTicketIdResponse WebAppCreateResource(ApiWebAppData webApp, ApiWebAppResource resource) => WebAppCreateResourceAsync(webApp, resource).GetAwaiter().GetResult();
+        public ApiTicketIdResponse WebAppCreateResource(ApiWebAppData webApp, ApiWebAppResource resource) => Task.Run(() => WebAppCreateResourceAsync(webApp, resource)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.Delete Request using the Request from the ApiRequestFactory
@@ -1271,7 +1271,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTrueOnSuccessResponse> WebAppDeleteAsync(string webAppName, CancellationToken cancellationToken = default(CancellationToken))
         {
             var req = _apiRequestFactory.GetApiWebAppDeleteRequest(webAppName);
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var responseObj = JsonConvert.DeserializeObject<ApiTrueOnSuccessResponse>(response);
             return responseObj;
         }
@@ -1280,7 +1280,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// </summary>
         /// <param name="webAppName">Name of the webapp to delete</param>
         /// <returns>true to indicate success</returns>
-        public ApiTrueOnSuccessResponse WebAppDelete(string webAppName) => WebAppDeleteAsync(webAppName).GetAwaiter().GetResult();
+        public ApiTrueOnSuccessResponse WebAppDelete(string webAppName) => Task.Run(() => WebAppDeleteAsync(webAppName)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.Delete Request using the Request from the ApiRequestFactory
@@ -1290,14 +1290,14 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <returns>true to indicate success</returns>
         public async Task<ApiTrueOnSuccessResponse> WebAppDeleteAsync(ApiWebAppData webApp, CancellationToken cancellationToken = default(CancellationToken))
         {
-            return await WebAppDeleteAsync(webApp.Name, cancellationToken);
+            return await WebAppDeleteAsync(webApp.Name, cancellationToken).ConfigureAwait(false);
         }
         /// <summary>
         /// Send a WebApp.Delete Request using the Request from the ApiRequestFactory
         /// </summary>
         /// <param name="webApp">webApp.Name of the webapp to delete</param>
         /// <returns>true to indicate success</returns>
-        public ApiTrueOnSuccessResponse WebAppDelete(ApiWebAppData webApp) => WebAppDeleteAsync(webApp).GetAwaiter().GetResult();
+        public ApiTrueOnSuccessResponse WebAppDelete(ApiWebAppData webApp) => Task.Run(() => WebAppDeleteAsync(webApp)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.DeleteRespource Request using the Request from the ApiRequestFactory
@@ -1309,7 +1309,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTrueOnSuccessResponse> WebAppDeleteResourceAsync(string webAppName, string resourceName, CancellationToken cancellationToken = default(CancellationToken))
         {
             var req = _apiRequestFactory.GetApiWebAppDeleteResourceRequest(webAppName, resourceName);
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var responseObj = JsonConvert.DeserializeObject<ApiTrueOnSuccessResponse>(response);
             return responseObj;
         }
@@ -1319,7 +1319,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="webAppName">Name of the webapp that contains the resource</param>
         /// <param name="resourceName">Name of the resource to delete</param>
         /// <returns>true to indicate success</returns>
-        public ApiTrueOnSuccessResponse WebAppDeleteResource(string webAppName, string resourceName) => WebAppDeleteResourceAsync(webAppName, resourceName).GetAwaiter().GetResult();
+        public ApiTrueOnSuccessResponse WebAppDeleteResource(string webAppName, string resourceName) => Task.Run(() => WebAppDeleteResourceAsync(webAppName, resourceName)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.DeleteRespource Request using the Request from the ApiRequestFactory
@@ -1330,7 +1330,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <returns>true to indicate success</returns>
         public async Task<ApiTrueOnSuccessResponse> WebAppDeleteResourceAsync(ApiWebAppData webApp, string resourceName, CancellationToken cancellationToken = default(CancellationToken))
         {
-            return await WebAppDeleteResourceAsync(webApp.Name, resourceName, cancellationToken);
+            return await WebAppDeleteResourceAsync(webApp.Name, resourceName, cancellationToken).ConfigureAwait(false);
         }
         /// <summary>
         /// Send a WebApp.DeleteRespource Request using the Request from the ApiRequestFactory
@@ -1338,14 +1338,14 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="webApp">webapp.Name of the webapp that contains the resource</param>
         /// <param name="resourceName">Name of the resource to delete</param>
         /// <returns>true to indicate success</returns>
-        public ApiTrueOnSuccessResponse WebAppDeleteResource(ApiWebAppData webApp, string resourceName) => WebAppDeleteResourceAsync(webApp, resourceName).GetAwaiter().GetResult();
+        public ApiTrueOnSuccessResponse WebAppDeleteResource(ApiWebAppData webApp, string resourceName) => Task.Run(() => WebAppDeleteResourceAsync(webApp, resourceName)).GetAwaiter().GetResult();
         /// <summary>
         /// Send a WebApp.DeleteRespource Request using the Request from the ApiRequestFactory
         /// </summary>
         /// <param name="webAppName">webapp.Name of the webapp that contains the resource</param>
         /// <param name="resource">Name of the resource to delete</param>
         /// <returns>true to indicate success</returns>
-        public ApiTrueOnSuccessResponse WebAppDeleteResource(string webAppName, ApiWebAppResource resource) => WebAppDeleteResourceAsync(webAppName, resource).GetAwaiter().GetResult();
+        public ApiTrueOnSuccessResponse WebAppDeleteResource(string webAppName, ApiWebAppResource resource) => Task.Run(() => WebAppDeleteResourceAsync(webAppName, resource)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.DeleteRespource Request using the Request from the ApiRequestFactory
@@ -1356,7 +1356,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <returns>true to indicate success</returns>
         public async Task<ApiTrueOnSuccessResponse> WebAppDeleteResourceAsync(ApiWebAppData webApp, ApiWebAppResource resource, CancellationToken cancellationToken = default(CancellationToken))
         {
-            return await WebAppDeleteResourceAsync(webApp.Name, resource.Name, cancellationToken);
+            return await WebAppDeleteResourceAsync(webApp.Name, resource.Name, cancellationToken).ConfigureAwait(false);
         }
         /// <summary>
         /// Send a WebApp.DeleteRespource Request using the Request from the ApiRequestFactory
@@ -1364,7 +1364,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="webApp">webApp.Name of the webapp that contains the resource</param>
         /// <param name="resource">resource.Name of the resource to delete</param>
         /// <returns>true to indicate success</returns>
-        public ApiTrueOnSuccessResponse WebAppDeleteResource(ApiWebAppData webApp, ApiWebAppResource resource) => WebAppDeleteResourceAsync(webApp, resource).GetAwaiter().GetResult();
+        public ApiTrueOnSuccessResponse WebAppDeleteResource(ApiWebAppData webApp, ApiWebAppResource resource) => Task.Run(() => WebAppDeleteResourceAsync(webApp, resource)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.DeleteRespource Request using the Request from the ApiRequestFactory
@@ -1375,7 +1375,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <returns>true to indicate success</returns>
         public async Task<ApiTrueOnSuccessResponse> WebAppDeleteResourceAsync(string webAppName, ApiWebAppResource resource, CancellationToken cancellationToken = default(CancellationToken))
         {
-            return await WebAppDeleteResourceAsync(webAppName, resource.Name, cancellationToken);
+            return await WebAppDeleteResourceAsync(webAppName, resource.Name, cancellationToken).ConfigureAwait(false);
         }
 
         /// <summary>
@@ -1388,7 +1388,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTicketIdResponse> WebAppDownloadResourceAsync(string webAppName, string resourceName, CancellationToken cancellationToken = default(CancellationToken))
         {
             var req = _apiRequestFactory.GetApiWebAppDownloadResourceRequest(webAppName, resourceName);
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var responseObj = JsonConvert.DeserializeObject<ApiTicketIdResponse>(response);
             return responseObj;
         }
@@ -1398,7 +1398,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="webAppName">Name of the webapp that contains the resource</param>
         /// <param name="resourceName">Name of the resource to download</param>
         /// <returns>Ticket id for Ticketing Endpoint to trigger the download on</returns>
-        public ApiTicketIdResponse WebAppDownloadResource(string webAppName, string resourceName) => WebAppDownloadResourceAsync(webAppName, resourceName).GetAwaiter().GetResult();
+        public ApiTicketIdResponse WebAppDownloadResource(string webAppName, string resourceName) => Task.Run(() => WebAppDownloadResourceAsync(webAppName, resourceName)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.DownloadResource Request using the Request from the ApiRequestFactory
@@ -1409,7 +1409,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <returns>Ticket id for Ticketing Endpoint to trigger the download on</returns>
         public async Task<ApiTicketIdResponse> WebAppDownloadResourceAsync(ApiWebAppData webApp, string resourceName, CancellationToken cancellationToken = default(CancellationToken))
         {
-            return await WebAppDownloadResourceAsync(webApp.Name, resourceName, cancellationToken);
+            return await WebAppDownloadResourceAsync(webApp.Name, resourceName, cancellationToken).ConfigureAwait(false);
         }
         /// <summary>
         /// Send a WebApp.DownloadResource Request using the Request from the ApiRequestFactory
@@ -1417,7 +1417,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="webApp">webApp.Name of the webapp that contains the resource</param>
         /// <param name="resourceName">Name of the resource to download</param>
         /// <returns>Ticket id for Ticketing Endpoint to trigger the download on</returns>
-        public ApiTicketIdResponse WebAppDownloadResource(ApiWebAppData webApp, string resourceName) => WebAppDownloadResourceAsync(webApp, resourceName).GetAwaiter().GetResult();
+        public ApiTicketIdResponse WebAppDownloadResource(ApiWebAppData webApp, string resourceName) => Task.Run(() => WebAppDownloadResourceAsync(webApp, resourceName)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.DownloadResource Request using the Request from the ApiRequestFactory
@@ -1428,7 +1428,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <returns>Ticket id for Ticketing Endpoint to trigger the download on</returns>
         public async Task<ApiTicketIdResponse> WebAppDownloadResourceAsync(ApiWebAppData webApp, ApiWebAppResource resource, CancellationToken cancellationToken = default(CancellationToken))
         {
-            return await WebAppDownloadResourceAsync(webApp.Name, resource.Name, cancellationToken);
+            return await WebAppDownloadResourceAsync(webApp.Name, resource.Name, cancellationToken).ConfigureAwait(false);
         }
         /// <summary>
         /// Send a WebApp.DownloadResource Request using the Request from the ApiRequestFactory
@@ -1436,7 +1436,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="webApp">webApp.Name of the webapp that contains the resource</param>
         /// <param name="resource">resource.Name of the resource to download</param>
         /// <returns>Ticket id for Ticketing Endpoint to trigger the download on</returns>
-        public ApiTicketIdResponse WebAppDownloadResource(ApiWebAppData webApp, ApiWebAppResource resource) => WebAppDownloadResourceAsync(webApp, resource).GetAwaiter().GetResult();
+        public ApiTicketIdResponse WebAppDownloadResource(ApiWebAppData webApp, ApiWebAppResource resource) => Task.Run(() => WebAppDownloadResourceAsync(webApp, resource)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.DownloadResource Request using the Request from the ApiRequestFactory
@@ -1447,7 +1447,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <returns>Ticket id for Ticketing Endpoint to trigger the download on</returns>
         public async Task<ApiTicketIdResponse> WebAppDownloadResourceAsync(string webAppName, ApiWebAppResource resource, CancellationToken cancellationToken = default(CancellationToken))
         {
-            return await WebAppDownloadResourceAsync(webAppName, resource.Name, cancellationToken);
+            return await WebAppDownloadResourceAsync(webAppName, resource.Name, cancellationToken).ConfigureAwait(false);
         }
         /// <summary>
         /// Send a WebApp.DownloadResource Request using the Request from the ApiRequestFactory
@@ -1455,7 +1455,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="webAppName">Name of the webapp that contains the resource</param>
         /// <param name="resource">resource.Name of the resource to download</param>
         /// <returns>Ticket id for Ticketing Endpoint to trigger the download on</returns>
-        public ApiTicketIdResponse WebAppDownloadResource(string webAppName, ApiWebAppResource resource) => WebAppDownloadResourceAsync(webAppName, resource).GetAwaiter().GetResult();
+        public ApiTicketIdResponse WebAppDownloadResource(string webAppName, ApiWebAppResource resource) => Task.Run(() => WebAppDownloadResourceAsync(webAppName, resource)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.Rename Request using the Request from the ApiRequestFactory
@@ -1468,7 +1468,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTrueWithWebAppResponse> WebAppRenameAsync(string webAppName, string newWebAppName, CancellationToken cancellationToken = default(CancellationToken))
         {
             var req = _apiRequestFactory.GetApiWebAppRenameRequest(webAppName, newWebAppName);
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var responseObj = new ApiTrueWithWebAppResponse();
             responseObj.TrueOnSuccesResponse = JsonConvert.DeserializeObject<ApiTrueOnSuccessResponse>(response);
             if (responseObj.TrueOnSuccesResponse.Result)
@@ -1484,7 +1484,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="newWebAppName">New name for the WebApp</param>
         /// <returns>This function will return the TrueOnSuccessResponse and a WebApp that only has the information: 
         /// name which equals the newname</returns>
-        public ApiTrueWithWebAppResponse WebAppRename(string webAppName, string newWebAppName) => WebAppRenameAsync(webAppName, newWebAppName).GetAwaiter().GetResult();
+        public ApiTrueWithWebAppResponse WebAppRename(string webAppName, string newWebAppName) => Task.Run(() => WebAppRenameAsync(webAppName, newWebAppName)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.Rename Request using the Request from the ApiRequestFactory
@@ -1496,7 +1496,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// name which equals the newname</returns>
         public async Task<ApiTrueWithWebAppResponse> WebAppRenameAsync(ApiWebAppData webApp, string newWebAppName, CancellationToken cancellationToken = default(CancellationToken))
         {
-            var resp = await WebAppRenameAsync(webApp.Name, newWebAppName, cancellationToken);
+            var resp = await WebAppRenameAsync(webApp.Name, newWebAppName, cancellationToken).ConfigureAwait(false);
             resp.NewWebApp = webApp.ShallowCopy();
             resp.NewWebApp.Name = newWebAppName;
             return resp;
@@ -1508,7 +1508,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="newWebAppName">New name for the WebApp</param>
         /// <returns>This function will return the TrueOnSuccessResponse and a copy of the given WebApp that has the change:
         /// name which equals the newname</returns>
-        public ApiTrueWithWebAppResponse WebAppRename(ApiWebAppData webApp, string newWebAppName) => WebAppRenameAsync(webApp, newWebAppName).GetAwaiter().GetResult();
+        public ApiTrueWithWebAppResponse WebAppRename(ApiWebAppData webApp, string newWebAppName) => Task.Run(() => WebAppRenameAsync(webApp, newWebAppName)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.RenameResource Request using the Request from the ApiRequestFactory
@@ -1523,7 +1523,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
             string newResourceName, CancellationToken cancellationToken = default(CancellationToken))
         {
             var req = _apiRequestFactory.GetApiWebAppRenameResourceRequest(webAppName, resourceName, newResourceName);
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             ApiTrueWithResourceResponse responseObj = new ApiTrueWithResourceResponse();
             responseObj.TrueOnSuccesResponse = JsonConvert.DeserializeObject<ApiTrueOnSuccessResponse>(response);
             if (responseObj.TrueOnSuccesResponse.Result)
@@ -1541,7 +1541,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <returns>This function will return the TrueOnSuccessResponse and a Resource that only has the information: 
         /// name which equals the newname</returns>
         public ApiTrueWithResourceResponse WebAppRenameResource(string webAppName, string resourceName, string newResourceName)
-            => WebAppRenameResourceAsync(webAppName, resourceName, newResourceName).GetAwaiter().GetResult();
+            => Task.Run(() => WebAppRenameResourceAsync(webAppName, resourceName, newResourceName)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.RenameResource Request using the Request from the ApiRequestFactory
@@ -1555,7 +1555,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTrueWithResourceResponse> WebAppRenameResourceAsync(ApiWebAppData webApp, string resourceName,
             string newResourceName, CancellationToken cancellationToken = default(CancellationToken))
         {
-            return await WebAppRenameResourceAsync(webApp.Name, resourceName, newResourceName, cancellationToken);
+            return await WebAppRenameResourceAsync(webApp.Name, resourceName, newResourceName, cancellationToken).ConfigureAwait(false);
         }
         /// <summary>
         /// Send a WebApp.RenameResource Request using the Request from the ApiRequestFactory
@@ -1566,7 +1566,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <returns>This function will return the TrueOnSuccessResponse and a Resource that only has the information: 
         /// name which equals the newname</returns>
         public ApiTrueWithResourceResponse WebAppRenameResource(ApiWebAppData webApp, string resourceName, string newResourceName)
-            => WebAppRenameResourceAsync(webApp, resourceName, newResourceName).GetAwaiter().GetResult();
+            => Task.Run(() => WebAppRenameResourceAsync(webApp, resourceName, newResourceName)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.RenameResource Request using the Request from the ApiRequestFactory
@@ -1580,7 +1580,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTrueWithResourceResponse> WebAppRenameResourceAsync(ApiWebAppData webApp, ApiWebAppResource resource,
             string newResourceName, CancellationToken cancellationToken = default(CancellationToken))
         {
-            var basicResp = await WebAppRenameResourceAsync(webApp.Name, resource.Name, newResourceName, cancellationToken);
+            var basicResp = await WebAppRenameResourceAsync(webApp.Name, resource.Name, newResourceName, cancellationToken).ConfigureAwait(false);
             basicResp.NewResource = resource.ShallowCopy();
             basicResp.NewResource.Name = newResourceName;
             return basicResp;
@@ -1594,7 +1594,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <returns>This function will return the TrueOnSuccessResponse and a copy of the Resource given that has the following change: 
         /// name which equals the newname</returns>
         public ApiTrueWithResourceResponse WebAppRenameResource(ApiWebAppData webApp, ApiWebAppResource resource, string newResourceName)
-            => WebAppRenameResourceAsync(webApp, resource, newResourceName).GetAwaiter().GetResult();
+            => Task.Run(() => WebAppRenameResourceAsync(webApp, resource, newResourceName)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.RenameResource Request using the Request from the ApiRequestFactory
@@ -1608,7 +1608,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTrueWithResourceResponse> WebAppRenameResourceAsync(string webAppName, ApiWebAppResource resource,
             string newResourceName, CancellationToken cancellationToken = default(CancellationToken))
         {
-            var basicResp = await WebAppRenameResourceAsync(webAppName, resource.Name, newResourceName, cancellationToken);
+            var basicResp = await WebAppRenameResourceAsync(webAppName, resource.Name, newResourceName, cancellationToken).ConfigureAwait(false);
             basicResp.NewResource = resource.ShallowCopy();
             basicResp.NewResource.Name = newResourceName;
             return basicResp;
@@ -1622,7 +1622,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <returns>This function will return the TrueOnSuccessResponse and a copy of the Resource given that has the following change: 
         /// name which equals the newname</returns>
         public ApiTrueWithResourceResponse WebAppRenameResource(string webAppName, ApiWebAppResource resource, string newResourceName)
-            => WebAppRenameResourceAsync(webAppName, resource, newResourceName).GetAwaiter().GetResult();
+            => Task.Run(() => WebAppRenameResourceAsync(webAppName, resource, newResourceName)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.SetDefaultPage Request using the Request from the ApiRequestFactory
@@ -1637,7 +1637,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTrueWithWebAppResponse> WebAppSetDefaultPageAsync(string webAppName, string resourceName, CancellationToken cancellationToken = default(CancellationToken))
         {
             var req = _apiRequestFactory.GetApiWebAppSetDefaultPageRequest(webAppName, resourceName ?? "");
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var responseObj = new ApiTrueWithWebAppResponse();
             responseObj.TrueOnSuccesResponse = JsonConvert.DeserializeObject<ApiTrueOnSuccessResponse>(response);
             if (responseObj.TrueOnSuccesResponse.Result)
@@ -1655,7 +1655,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// Name:           which equals the webAppName
         /// Default_Page:   which equals the resourceName
         /// </returns>
-        public ApiTrueWithWebAppResponse WebAppSetDefaultPage(string webAppName, string resourceName) => WebAppSetDefaultPageAsync(webAppName, resourceName).GetAwaiter().GetResult();
+        public ApiTrueWithWebAppResponse WebAppSetDefaultPage(string webAppName, string resourceName) => Task.Run(() => WebAppSetDefaultPageAsync(webAppName, resourceName)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.SetDefaultPage Request using the Request from the ApiRequestFactory
@@ -1668,7 +1668,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// </returns>
         public async Task<ApiTrueWithWebAppResponse> WebAppSetDefaultPageAsync(ApiWebAppData webApp, string resourceName, CancellationToken cancellationToken = default(CancellationToken))
         {
-            var resp = await WebAppSetDefaultPageAsync(webApp.Name, resourceName, cancellationToken);
+            var resp = await WebAppSetDefaultPageAsync(webApp.Name, resourceName, cancellationToken).ConfigureAwait(false);
             resp.NewWebApp = webApp.ShallowCopy();
             resp.NewWebApp.Default_page = (resourceName == "" ? null : resourceName);
             return resp;
@@ -1681,7 +1681,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <returns>This function will return the TrueOnSuccessResponse and a copy of the webapp given containing only the change: 
         /// Default_Page:   which equals the resourceName
         /// </returns>
-        public ApiTrueWithWebAppResponse WebAppSetDefaultPage(ApiWebAppData webApp, string resourceName) => WebAppSetDefaultPageAsync(webApp, resourceName).GetAwaiter().GetResult();
+        public ApiTrueWithWebAppResponse WebAppSetDefaultPage(ApiWebAppData webApp, string resourceName) => Task.Run(() => WebAppSetDefaultPageAsync(webApp, resourceName)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.SetDefaultPage Request using the Request from the ApiRequestFactory
@@ -1694,7 +1694,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// </returns>
         public async Task<ApiTrueWithWebAppResponse> WebAppSetDefaultPageAsync(ApiWebAppData webApp, ApiWebAppResource resource, CancellationToken cancellationToken = default(CancellationToken))
         {
-            var resp = await WebAppSetDefaultPageAsync(webApp.Name, resource.Name, cancellationToken);
+            var resp = await WebAppSetDefaultPageAsync(webApp.Name, resource.Name, cancellationToken).ConfigureAwait(false);
             resp.NewWebApp = webApp.ShallowCopy();
             resp.NewWebApp.Default_page = (resource.Name == "" ? null : resource.Name);
             return resp;
@@ -1707,7 +1707,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <returns>This function will return the TrueOnSuccessResponse and a copy of the webapp given containing only the change: 
         /// Default_Page:   which equals the resource.Name
         /// </returns>
-        public ApiTrueWithWebAppResponse WebAppSetDefaultPage(ApiWebAppData webApp, ApiWebAppResource resource) => WebAppSetDefaultPageAsync(webApp, resource).GetAwaiter().GetResult();
+        public ApiTrueWithWebAppResponse WebAppSetDefaultPage(ApiWebAppData webApp, ApiWebAppResource resource) => Task.Run(() => WebAppSetDefaultPageAsync(webApp, resource)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.SetDefaultPage Request using the Request from the ApiRequestFactory
@@ -1721,7 +1721,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// </returns>
         public async Task<ApiTrueWithWebAppResponse> WebAppSetDefaultPageAsync(string webAppName, ApiWebAppResource resource, CancellationToken cancellationToken = default(CancellationToken))
         {
-            return await WebAppSetDefaultPageAsync(webAppName, resource.Name, cancellationToken);
+            return await WebAppSetDefaultPageAsync(webAppName, resource.Name, cancellationToken).ConfigureAwait(false);
         }
         /// <summary>
         /// Send a WebApp.SetDefaultPage Request using the Request from the ApiRequestFactory
@@ -1732,7 +1732,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// Name:           which equals the webAppName
         /// Default_Page:   which equals the resourceName
         /// </returns>
-        public ApiTrueWithWebAppResponse WebAppSetDefaultPage(string webAppName, ApiWebAppResource resource) => WebAppSetDefaultPageAsync(webAppName, resource).GetAwaiter().GetResult();
+        public ApiTrueWithWebAppResponse WebAppSetDefaultPage(string webAppName, ApiWebAppResource resource) => Task.Run(() => WebAppSetDefaultPageAsync(webAppName, resource)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.SetNotAuthorizedPage Request using the Request from the ApiRequestFactory
@@ -1747,7 +1747,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTrueWithWebAppResponse> WebAppSetNotAuthorizedPageAsync(string webAppName, string resourceName, CancellationToken cancellationToken = default(CancellationToken))
         {
             var req = _apiRequestFactory.GetApiWebAppSetNotAuthorizedPageRequest(webAppName, resourceName ?? "");
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var responseObj = new ApiTrueWithWebAppResponse();
             responseObj.TrueOnSuccesResponse = JsonConvert.DeserializeObject<ApiTrueOnSuccessResponse>(response);
             if (responseObj.TrueOnSuccesResponse.Result)
@@ -1765,7 +1765,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// Name:                   which equals webAppName
         /// Not_authorized_page:   which equals the resourceName
         /// </returns>
-        public ApiTrueWithWebAppResponse WebAppSetNotAuthorizedPage(string webAppName, string resourceName) => WebAppSetNotAuthorizedPageAsync(webAppName, resourceName).GetAwaiter().GetResult();
+        public ApiTrueWithWebAppResponse WebAppSetNotAuthorizedPage(string webAppName, string resourceName) => Task.Run(() => WebAppSetNotAuthorizedPageAsync(webAppName, resourceName)).GetAwaiter().GetResult();
         /// <summary>
         /// Send a WebApp.SetNotAuthorizedPage Request using the Request from the ApiRequestFactory
         /// </summary>
@@ -1777,7 +1777,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// </returns>
         public async Task<ApiTrueWithWebAppResponse> WebAppSetNotAuthorizedPageAsync(ApiWebAppData webApp, string resourceName, CancellationToken cancellationToken = default(CancellationToken))
         {
-            var resp = await WebAppSetNotAuthorizedPageAsync(webApp.Name, resourceName, cancellationToken);
+            var resp = await WebAppSetNotAuthorizedPageAsync(webApp.Name, resourceName, cancellationToken).ConfigureAwait(false);
             resp.NewWebApp = webApp.ShallowCopy();
             resp.NewWebApp.Not_authorized_page = (resourceName == "" ? null : resourceName);
             return resp;
@@ -1790,7 +1790,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <returns>This function will return the TrueOnSuccessResponse and a copy of the webapp given containing only the change: 
         /// Not_authorized_page:   which equals the resourceName
         /// </returns>
-        public ApiTrueWithWebAppResponse WebAppSetNotAuthorizedPage(ApiWebAppData webApp, string resourceName) => WebAppSetNotAuthorizedPageAsync(webApp, resourceName).GetAwaiter().GetResult();
+        public ApiTrueWithWebAppResponse WebAppSetNotAuthorizedPage(ApiWebAppData webApp, string resourceName) => Task.Run(() => WebAppSetNotAuthorizedPageAsync(webApp, resourceName)).GetAwaiter().GetResult();
         /// <summary>
         /// Send a WebApp.SetNotAuthorizedPage Request using the Request from the ApiRequestFactory
         /// </summary>
@@ -1802,7 +1802,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// </returns>
         public async Task<ApiTrueWithWebAppResponse> WebAppSetNotAuthorizedPageAsync(ApiWebAppData webApp, ApiWebAppResource resource, CancellationToken cancellationToken = default(CancellationToken))
         {
-            var resp = await WebAppSetNotAuthorizedPageAsync(webApp.Name, resource.Name, cancellationToken);
+            var resp = await WebAppSetNotAuthorizedPageAsync(webApp.Name, resource.Name, cancellationToken).ConfigureAwait(false);
             resp.NewWebApp = webApp.ShallowCopy();
             resp.NewWebApp.Not_authorized_page = (resource.Name == "" ? null : resource.Name);
             return resp;
@@ -1815,7 +1815,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <returns>This function will return the TrueOnSuccessResponse and a copy of the webapp given containing only the change: 
         /// Not_authorized_page:   which equals the resourceName
         /// </returns>
-        public ApiTrueWithWebAppResponse WebAppSetNotAuthorizedPage(ApiWebAppData webApp, ApiWebAppResource resource) => WebAppSetNotAuthorizedPageAsync(webApp, resource).GetAwaiter().GetResult();
+        public ApiTrueWithWebAppResponse WebAppSetNotAuthorizedPage(ApiWebAppData webApp, ApiWebAppResource resource) => Task.Run(() => WebAppSetNotAuthorizedPageAsync(webApp, resource)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.SetNotAuthorizedPage Request using the Request from the ApiRequestFactory
@@ -1829,7 +1829,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// </returns>
         public async Task<ApiTrueWithWebAppResponse> WebAppSetNotAuthorizedPageAsync(string webAppName, ApiWebAppResource resource, CancellationToken cancellationToken = default(CancellationToken))
         {
-            return await WebAppSetNotAuthorizedPageAsync(webAppName, resource.Name, cancellationToken);
+            return await WebAppSetNotAuthorizedPageAsync(webAppName, resource.Name, cancellationToken).ConfigureAwait(false);
         }
         /// <summary>
         /// Send a WebApp.SetNotAuthorizedPage Request using the Request from the ApiRequestFactory
@@ -1840,7 +1840,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// Name:                   which equals webAppName
         /// Not_authorized_page:    which equals the resource.Name
         /// </returns>
-        public ApiTrueWithWebAppResponse WebAppSetNotAuthorizedPage(string webAppName, ApiWebAppResource resource) => WebAppSetNotAuthorizedPageAsync(webAppName, resource).GetAwaiter().GetResult();
+        public ApiTrueWithWebAppResponse WebAppSetNotAuthorizedPage(string webAppName, ApiWebAppResource resource) => Task.Run(() => WebAppSetNotAuthorizedPageAsync(webAppName, resource)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.SetNotFoundPage Request using the Request from the ApiRequestFactory
@@ -1855,7 +1855,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTrueWithWebAppResponse> WebAppSetNotFoundPageAsync(string webAppName, string resourceName, CancellationToken cancellationToken = default(CancellationToken))
         {
             var req = _apiRequestFactory.GetApiWebAppSetNotFoundPageRequest(webAppName, resourceName ?? "");
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var responseObj = new ApiTrueWithWebAppResponse();
             responseObj.TrueOnSuccesResponse = JsonConvert.DeserializeObject<ApiTrueOnSuccessResponse>(response);
             if (responseObj.TrueOnSuccesResponse.Result)
@@ -1873,7 +1873,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// Name:           which equals the webAppName
         /// Not_found_page: which equals the resourceName
         /// </returns>
-        public ApiTrueWithWebAppResponse WebAppSetNotFoundPage(string webAppName, string resourceName) => WebAppSetNotFoundPageAsync(webAppName, resourceName).GetAwaiter().GetResult();
+        public ApiTrueWithWebAppResponse WebAppSetNotFoundPage(string webAppName, string resourceName) => Task.Run(() => WebAppSetNotFoundPageAsync(webAppName, resourceName)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.SetNotFoundPage Request using the Request from the ApiRequestFactory
@@ -1886,7 +1886,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// </returns>
         public async Task<ApiTrueWithWebAppResponse> WebAppSetNotFoundPageAsync(ApiWebAppData webApp, string resourceName, CancellationToken cancellationToken = default(CancellationToken))
         {
-            var resp = await WebAppSetNotFoundPageAsync(webApp.Name, resourceName, cancellationToken);
+            var resp = await WebAppSetNotFoundPageAsync(webApp.Name, resourceName, cancellationToken).ConfigureAwait(false);
             resp.NewWebApp = webApp.ShallowCopy();
             resp.NewWebApp.Not_found_page = (resourceName == "" ? null : resourceName);
             return resp;
@@ -1899,7 +1899,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <returns>This function will return the TrueOnSuccessResponse and a copy of the webapp given containing only the change: 
         /// Not_found_page:   which equals the resourceName
         /// </returns>
-        public ApiTrueWithWebAppResponse WebAppSetNotFoundPage(ApiWebAppData webApp, string resourceName) => WebAppSetNotFoundPageAsync(webApp, resourceName).GetAwaiter().GetResult();
+        public ApiTrueWithWebAppResponse WebAppSetNotFoundPage(ApiWebAppData webApp, string resourceName) => Task.Run(() => WebAppSetNotFoundPageAsync(webApp, resourceName)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.SetNotFoundPage Request using the Request from the ApiRequestFactory
@@ -1912,7 +1912,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// </returns>
         public async Task<ApiTrueWithWebAppResponse> WebAppSetNotFoundPageAsync(ApiWebAppData webApp, ApiWebAppResource resource, CancellationToken cancellationToken = default(CancellationToken))
         {
-            var resp = await WebAppSetNotFoundPageAsync(webApp.Name, resource.Name, cancellationToken);
+            var resp = await WebAppSetNotFoundPageAsync(webApp.Name, resource.Name, cancellationToken).ConfigureAwait(false);
             resp.NewWebApp = webApp.ShallowCopy();
             resp.NewWebApp.Not_found_page = (resource.Name == "" ? null : resource.Name);
             return resp;
@@ -1925,7 +1925,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <returns>This function will return the TrueOnSuccessResponse and a copy of the webapp given containing only the change: 
         /// Not_found_page:   which equals the resource.Name
         /// </returns>
-        public ApiTrueWithWebAppResponse WebAppSetNotFoundPage(ApiWebAppData webApp, ApiWebAppResource resource) => WebAppSetNotFoundPageAsync(webApp, resource).GetAwaiter().GetResult();
+        public ApiTrueWithWebAppResponse WebAppSetNotFoundPage(ApiWebAppData webApp, ApiWebAppResource resource) => Task.Run(() => WebAppSetNotFoundPageAsync(webApp, resource)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.SetNotFoundPage Request using the Request from the ApiRequestFactory
@@ -1939,7 +1939,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// </returns>
         public async Task<ApiTrueWithWebAppResponse> WebAppSetNotFoundPageAsync(string webAppName, ApiWebAppResource resource, CancellationToken cancellationToken = default(CancellationToken))
         {
-            return await WebAppSetNotFoundPageAsync(webAppName, resource.Name, cancellationToken);
+            return await WebAppSetNotFoundPageAsync(webAppName, resource.Name, cancellationToken).ConfigureAwait(false);
         }
         /// <summary>
         /// Send a WebApp.SetNotFoundPage Request using the Request from the ApiRequestFactory
@@ -1950,7 +1950,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// Name:           which equals the webAppName
         /// Not_found_page: which equals the resource.Name
         /// </returns>
-        public ApiTrueWithWebAppResponse WebAppSetNotFoundPage(string webAppName, ApiWebAppResource resource) => WebAppSetNotFoundPageAsync(webAppName, resource).GetAwaiter().GetResult();
+        public ApiTrueWithWebAppResponse WebAppSetNotFoundPage(string webAppName, ApiWebAppResource resource) => Task.Run(() => WebAppSetNotFoundPageAsync(webAppName, resource)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.SetState Request using the Request from the ApiRequestFactory
@@ -1965,7 +1965,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTrueWithWebAppResponse> WebAppSetStateAsync(string webAppName, ApiWebAppState apiWebAppState, CancellationToken cancellationToken = default(CancellationToken))
         {
             var req = _apiRequestFactory.GetApiWebAppSetStateRequest(webAppName, apiWebAppState);
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var responseObj = new ApiTrueWithWebAppResponse();
             responseObj.TrueOnSuccesResponse = JsonConvert.DeserializeObject<ApiTrueOnSuccessResponse>(response);
             if (responseObj.TrueOnSuccesResponse.Result)
@@ -1985,7 +1985,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// State: which equals the state
         /// </returns>
         public ApiTrueWithWebAppResponse WebAppSetState(string webAppName, ApiWebAppState newApiWebAppState)
-            => WebAppSetStateAsync(webAppName, newApiWebAppState).GetAwaiter().GetResult();
+            => Task.Run(() => WebAppSetStateAsync(webAppName, newApiWebAppState)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebServer.SetDefaultPage Request using the Request from the ApiRequestFactory
@@ -1996,7 +1996,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTrueOnSuccessResponse> WebServerSetDefaultPageAsync(string defaultPage, CancellationToken cancellationToken = default(CancellationToken))
         {
             var req = _apiRequestFactory.GetApiWebserverSetDefaultPageRequest(defaultPage);
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var responseObj = JsonConvert.DeserializeObject<ApiTrueOnSuccessResponse>(response);
             return responseObj;
         }
@@ -2007,7 +2007,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="defaultPage"></param>
         /// <returns>ApiTrueOnSuccessResponse</returns>
         ApiTrueOnSuccessResponse IApiRequestHandler.WebServerSetDefaultPage(string defaultPage)
-            => WebServerSetDefaultPageAsync(defaultPage).GetAwaiter().GetResult();
+            => Task.Run(() => WebServerSetDefaultPageAsync(defaultPage)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebServer.ReadDefaultPage Request using the Request from the ApiRequestFactory
@@ -2016,7 +2016,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiWebServerGetReadDefaultPageResponse> WebServerGetReadDefaultPageAsync(CancellationToken cancellationToken = default(CancellationToken))
         {
             var req = _apiRequestFactory.GetApiWebserverReadDefaultPageRequest();
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var responseObj = JsonConvert.DeserializeObject<ApiWebServerGetReadDefaultPageResponse>(response);
             return responseObj;
         }
@@ -2026,7 +2026,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// </summary>
         /// <returns>Returns the default page in a response object</returns>
         public ApiWebServerGetReadDefaultPageResponse WebServerGetReadDefaultPage()
-            => WebServerGetReadDefaultPageAsync().GetAwaiter().GetResult();
+            => Task.Run(() => WebServerGetReadDefaultPageAsync()).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.SetState Request using the Request from the ApiRequestFactory
@@ -2039,7 +2039,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// </returns>
         public async Task<ApiTrueWithWebAppResponse> WebAppSetStateAsync(ApiWebAppData webApp, ApiWebAppState apiWebAppState, CancellationToken cancellationToken = default(CancellationToken))
         {
-            var resp = await WebAppSetStateAsync(webApp.Name, apiWebAppState, cancellationToken);
+            var resp = await WebAppSetStateAsync(webApp.Name, apiWebAppState, cancellationToken).ConfigureAwait(false);
             resp.NewWebApp = webApp.ShallowCopy();
             resp.NewWebApp.State = apiWebAppState;
             return resp;
@@ -2054,7 +2054,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// State: which equals the state
         /// </returns>
         public ApiTrueWithWebAppResponse WebAppSetState(ApiWebAppData webApp, ApiWebAppState newApiWebAppState)
-            => WebAppSetStateAsync(webApp, newApiWebAppState).GetAwaiter().GetResult();
+            => Task.Run(() => WebAppSetStateAsync(webApp, newApiWebAppState)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.SetResourceETag Request using the Request from the ApiRequestFactory
@@ -2072,7 +2072,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
             string newETagValue, CancellationToken cancellationToken = default(CancellationToken))
         {
             var req = _apiRequestFactory.GetApiSetResourceETagRequest(webAppName, resourceName, newETagValue ?? "");
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var responseObj = new ApiTrueWithResourceResponse();
             responseObj.TrueOnSuccesResponse = JsonConvert.DeserializeObject<ApiTrueOnSuccessResponse>(response);
             if (responseObj.TrueOnSuccesResponse.Result)
@@ -2093,7 +2093,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// Etag: which equals the newEtagValue
         /// </returns>
         public ApiTrueWithResourceResponse WebAppSetResourceETag(string webAppName, string resourceName, string newETagValue)
-            => WebAppSetResourceETagAsync(webAppName, resourceName, newETagValue).GetAwaiter().GetResult();
+            => Task.Run(() => WebAppSetResourceETagAsync(webAppName, resourceName, newETagValue)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.SetResourceETag Request using the Request from the ApiRequestFactory
@@ -2110,7 +2110,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTrueWithResourceResponse> WebAppSetResourceETagAsync(ApiWebAppData webApp, string resourceName,
             string newETagValue, CancellationToken cancellationToken = default(CancellationToken))
         {
-            return await WebAppSetResourceETagAsync(webApp.Name, resourceName, newETagValue, cancellationToken);
+            return await WebAppSetResourceETagAsync(webApp.Name, resourceName, newETagValue, cancellationToken).ConfigureAwait(false);
         }
         /// <summary>
         /// Send a WebApp.SetResourceETag Request using the Request from the ApiRequestFactory
@@ -2124,7 +2124,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// Etag: which equals the newEtagValue
         /// </returns>
         public ApiTrueWithResourceResponse WebAppSetResourceETag(ApiWebAppData webApp, string resourceName, string newETagValue)
-            => WebAppSetResourceETagAsync(webApp, resourceName, newETagValue).GetAwaiter().GetResult();
+            => Task.Run(() => WebAppSetResourceETagAsync(webApp, resourceName, newETagValue)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.SetResourceETag Request using the Request from the ApiRequestFactory
@@ -2140,7 +2140,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTrueWithResourceResponse> WebAppSetResourceETagAsync(ApiWebAppData webApp, ApiWebAppResource resource,
             string newETagValue, CancellationToken cancellationToken = default(CancellationToken))
         {
-            var basicResp = await WebAppSetResourceETagAsync(webApp.Name, resource.Name, newETagValue, cancellationToken);
+            var basicResp = await WebAppSetResourceETagAsync(webApp.Name, resource.Name, newETagValue, cancellationToken).ConfigureAwait(false);
             basicResp.NewResource = resource.ShallowCopy();
             basicResp.NewResource.Etag = (newETagValue == "" ? null : newETagValue);
             return basicResp;
@@ -2157,7 +2157,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// Etag: which equals the newEtagValue
         /// </returns>
         public ApiTrueWithResourceResponse WebAppSetResourceETag(ApiWebAppData webApp, ApiWebAppResource resource, string newETagValue)
-            => WebAppSetResourceETagAsync(webApp, resource, newETagValue).GetAwaiter().GetResult();
+            => Task.Run(() => WebAppSetResourceETagAsync(webApp, resource, newETagValue)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.SetResourceETag Request using the Request from the ApiRequestFactory
@@ -2173,7 +2173,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTrueWithResourceResponse> WebAppSetResourceETagAsync(string webAppName, ApiWebAppResource resource,
             string newETagValue, CancellationToken cancellationToken = default(CancellationToken))
         {
-            var basicResp = await WebAppSetResourceETagAsync(webAppName, resource.Name, newETagValue, cancellationToken);
+            var basicResp = await WebAppSetResourceETagAsync(webAppName, resource.Name, newETagValue, cancellationToken).ConfigureAwait(false);
             basicResp.NewResource = resource.ShallowCopy();
             basicResp.NewResource.Etag = (newETagValue == "" ? null : newETagValue);
             return basicResp;
@@ -2189,7 +2189,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// Etag: which equals the newEtagValue
         /// </returns>
         public ApiTrueWithResourceResponse WebAppSetResourceETag(string webAppName, ApiWebAppResource resource, string newETagValue)
-            => WebAppSetResourceETagAsync(webAppName, resource, newETagValue).GetAwaiter().GetResult();
+            => Task.Run(() => WebAppSetResourceETagAsync(webAppName, resource, newETagValue)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.SetResourceMediaType Request using the Request from the ApiRequestFactory
@@ -2206,7 +2206,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
             string newMediaType, CancellationToken cancellationToken = default(CancellationToken))
         {
             var req = _apiRequestFactory.GetApiSetResourceMediaTypeRequest(webAppName, resourceName, newMediaType);
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var responseObj = new ApiTrueWithResourceResponse();
             responseObj.TrueOnSuccesResponse = JsonConvert.DeserializeObject<ApiTrueOnSuccessResponse>(response);
             if (responseObj.TrueOnSuccesResponse.Result)
@@ -2226,7 +2226,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// MediaType:  which equals the newMediaType
         /// </returns>
         public ApiTrueWithResourceResponse WebAppSetResourceMediaType(string webAppName, string resourceName, string newMediaType)
-            => WebAppSetResourceMediaTypeAsync(webAppName, resourceName, newMediaType).GetAwaiter().GetResult();
+            => Task.Run(() => WebAppSetResourceMediaTypeAsync(webAppName, resourceName, newMediaType)).GetAwaiter().GetResult();
 
 
         /// <summary>
@@ -2243,7 +2243,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTrueWithResourceResponse> WebAppSetResourceMediaTypeAsync(ApiWebAppData webApp, string resourceName,
             string newMediaType, CancellationToken cancellationToken = default(CancellationToken))
         {
-            return await WebAppSetResourceMediaTypeAsync(webApp.Name, resourceName, newMediaType, cancellationToken);
+            return await WebAppSetResourceMediaTypeAsync(webApp.Name, resourceName, newMediaType, cancellationToken).ConfigureAwait(false);
         }
         /// <summary>
         /// Send a WebApp.SetResourceMediaType Request using the Request from the ApiRequestFactory
@@ -2256,7 +2256,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// MediaType:  which equals the newMediaType
         /// </returns>
         public ApiTrueWithResourceResponse WebAppSetResourceMediaType(ApiWebAppData webApp, string resourceName, string newMediaType)
-            => WebAppSetResourceMediaTypeAsync(webApp, resourceName, newMediaType).GetAwaiter().GetResult();
+            => Task.Run(() => WebAppSetResourceMediaTypeAsync(webApp, resourceName, newMediaType)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.SetResourceMediaType Request using the Request from the ApiRequestFactory
@@ -2271,7 +2271,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTrueWithResourceResponse> WebAppSetResourceMediaTypeAsync(ApiWebAppData webApp, ApiWebAppResource resource,
             string newMediaType, CancellationToken cancellationToken = default(CancellationToken))
         {
-            var basicResp = await WebAppSetResourceMediaTypeAsync(webApp.Name, resource.Name, newMediaType, cancellationToken);
+            var basicResp = await WebAppSetResourceMediaTypeAsync(webApp.Name, resource.Name, newMediaType, cancellationToken).ConfigureAwait(false);
             basicResp.NewResource = resource.ShallowCopy();
             basicResp.NewResource.Media_type = newMediaType;
             return basicResp;
@@ -2286,7 +2286,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// MediaType: which equals the newMediaType
         /// </returns>
         public ApiTrueWithResourceResponse WebAppSetResourceMediaType(ApiWebAppData webApp, ApiWebAppResource resource, string newMediaType)
-            => WebAppSetResourceMediaTypeAsync(webApp, resource, newMediaType).GetAwaiter().GetResult();
+            => Task.Run(() => WebAppSetResourceMediaTypeAsync(webApp, resource, newMediaType)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.SetResourceMediaType Request using the Request from the ApiRequestFactory
@@ -2301,7 +2301,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTrueWithResourceResponse> WebAppSetResourceMediaTypeAsync(string webAppName, ApiWebAppResource resource,
             string newMediaType, CancellationToken cancellationToken = default(CancellationToken))
         {
-            var basicResp = await WebAppSetResourceMediaTypeAsync(webAppName, resource.Name, newMediaType, cancellationToken);
+            var basicResp = await WebAppSetResourceMediaTypeAsync(webAppName, resource.Name, newMediaType, cancellationToken).ConfigureAwait(false);
             basicResp.NewResource = resource.ShallowCopy();
             basicResp.NewResource.Media_type = newMediaType;
             return basicResp;
@@ -2316,7 +2316,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// MediaType: which equals the newMediaType
         /// </returns>
         public ApiTrueWithResourceResponse WebAppSetResourceMediaType(string webAppName, ApiWebAppResource resource, string newMediaType)
-            => WebAppSetResourceMediaTypeAsync(webAppName, resource, newMediaType).GetAwaiter().GetResult();
+            => Task.Run(() => WebAppSetResourceMediaTypeAsync(webAppName, resource, newMediaType)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.SetResourceModificationTime Request using the Request from the ApiRequestFactory
@@ -2333,7 +2333,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
             string newModificationTime, CancellationToken cancellationToken = default(CancellationToken))
         {
             var req = _apiRequestFactory.GetApiSetResourceModificationTimeRequest(webAppName, resourceName, newModificationTime);
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var responseObj = new ApiTrueWithResourceResponse();
             responseObj.TrueOnSuccesResponse = JsonConvert.DeserializeObject<ApiTrueOnSuccessResponse>(response);
             responseObj.NewResource = new ApiWebAppResource()
@@ -2351,7 +2351,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// Last_Modified:  which equals the newModificationTime
         /// </returns>
         public ApiTrueWithResourceResponse WebAppSetResourceModificationTime(string webAppName, string resourceName, string newModificationTime)
-            => WebAppSetResourceModificationTimeAsync(webAppName, resourceName, newModificationTime).GetAwaiter().GetResult();
+            => Task.Run(() => WebAppSetResourceModificationTimeAsync(webAppName, resourceName, newModificationTime)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.SetResourceModificationTime Request using the Request from the ApiRequestFactory
@@ -2367,7 +2367,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTrueWithResourceResponse> WebAppSetResourceModificationTimeAsync(ApiWebAppData webApp, string resourceName,
             string newModificationTime, CancellationToken cancellationToken = default(CancellationToken))
         {
-            return await WebAppSetResourceModificationTimeAsync(webApp.Name, resourceName, newModificationTime, cancellationToken);
+            return await WebAppSetResourceModificationTimeAsync(webApp.Name, resourceName, newModificationTime, cancellationToken).ConfigureAwait(false);
         }
         /// <summary>
         /// Send a WebApp.SetResourceModificationTime Request using the Request from the ApiRequestFactory
@@ -2380,7 +2380,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// Last_Modified:  which equals the newModificationTime
         /// </returns>
         public ApiTrueWithResourceResponse WebAppSetResourceModificationTime(ApiWebAppData webApp, string resourceName, string newModificationTime)
-            => WebAppSetResourceModificationTimeAsync(webApp, resourceName, newModificationTime).GetAwaiter().GetResult();
+            => Task.Run(() => WebAppSetResourceModificationTimeAsync(webApp, resourceName, newModificationTime)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.SetResourceModificationTime Request using the Request from the ApiRequestFactory
@@ -2395,7 +2395,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTrueWithResourceResponse> WebAppSetResourceModificationTimeAsync(ApiWebAppData webApp, ApiWebAppResource resource,
             string newModificationTime, CancellationToken cancellationToken = default(CancellationToken))
         {
-            var basicResp = await WebAppSetResourceModificationTimeAsync(webApp.Name, resource.Name, newModificationTime, cancellationToken);
+            var basicResp = await WebAppSetResourceModificationTimeAsync(webApp.Name, resource.Name, newModificationTime, cancellationToken).ConfigureAwait(false);
             var last_mod = basicResp.NewResource.Last_modified;
             basicResp.NewResource = resource.ShallowCopy();
             basicResp.NewResource.Last_modified = last_mod;
@@ -2411,7 +2411,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// Last_Modified: which equals the newModificationTime
         /// </returns>
         public ApiTrueWithResourceResponse WebAppSetResourceModificationTime(ApiWebAppData webApp, ApiWebAppResource resource, string newModificationTime)
-            => WebAppSetResourceModificationTimeAsync(webApp, resource, newModificationTime).GetAwaiter().GetResult();
+            => Task.Run(() => WebAppSetResourceModificationTimeAsync(webApp, resource, newModificationTime)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.SetResourceModificationTime Request using the Request from the ApiRequestFactory
@@ -2428,7 +2428,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
             DateTime newModificationTime, CancellationToken cancellationToken = default(CancellationToken))
         {
             return await WebAppSetResourceModificationTimeAsync(webAppName, resourceName,
-                newModificationTime.ToString(DateTimeFormatting.ApiDateTimeFormat), cancellationToken);
+                newModificationTime.ToString(DateTimeFormatting.ApiDateTimeFormat), cancellationToken).ConfigureAwait(false);
         }
         /// <summary>
         /// Send a WebApp.SetResourceModificationTime Request using the Request from the ApiRequestFactory
@@ -2441,7 +2441,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// Last_Modified:  which equals the newModificationTime
         /// </returns>
         public ApiTrueWithResourceResponse WebAppSetResourceModificationTime(string webAppName, string resourceName, DateTime newModificationTime)
-            => WebAppSetResourceModificationTimeAsync(webAppName, resourceName, newModificationTime).GetAwaiter().GetResult();
+            => Task.Run(() => WebAppSetResourceModificationTimeAsync(webAppName, resourceName, newModificationTime)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.SetResourceModificationTime Request using the Request from the ApiRequestFactory
@@ -2458,7 +2458,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
             DateTime newModificationTime, CancellationToken cancellationToken = default(CancellationToken))
         {
             return await WebAppSetResourceModificationTimeAsync(webApp.Name, resourceName,
-                newModificationTime.ToString(DateTimeFormatting.ApiDateTimeFormat), cancellationToken);
+                newModificationTime.ToString(DateTimeFormatting.ApiDateTimeFormat), cancellationToken).ConfigureAwait(false);
         }
         /// <summary>
         /// Send a WebApp.SetResourceModificationTime Request using the Request from the ApiRequestFactory
@@ -2471,7 +2471,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// Last_Modified:  which equals the newModificationTime
         /// </returns>
         public ApiTrueWithResourceResponse WebAppSetResourceModificationTime(ApiWebAppData webApp, string resourceName, DateTime newModificationTime)
-            => WebAppSetResourceModificationTimeAsync(webApp, resourceName, newModificationTime).GetAwaiter().GetResult();
+            => Task.Run(() => WebAppSetResourceModificationTimeAsync(webApp, resourceName, newModificationTime)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.SetResourceModificationTime Request using the Request from the ApiRequestFactory
@@ -2487,7 +2487,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
             DateTime newModificationTime, CancellationToken cancellationToken = default(CancellationToken))
         {
             var basicResp = await WebAppSetResourceModificationTimeAsync(webApp.Name, resource.Name,
-                newModificationTime.ToString(DateTimeFormatting.ApiDateTimeFormat), cancellationToken);
+                newModificationTime.ToString(DateTimeFormatting.ApiDateTimeFormat), cancellationToken).ConfigureAwait(false);
             var last_mod = basicResp.NewResource.Last_modified;
             basicResp.NewResource = resource.ShallowCopy();
             basicResp.NewResource.Last_modified = last_mod;
@@ -2503,7 +2503,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// Last_Modified: which equals the newModificationTime
         /// </returns>
         public ApiTrueWithResourceResponse WebAppSetResourceModificationTime(ApiWebAppData webApp, ApiWebAppResource resource, DateTime newModificationTime)
-            => WebAppSetResourceModificationTimeAsync(webApp, resource, newModificationTime).GetAwaiter().GetResult();
+            => Task.Run(() => WebAppSetResourceModificationTimeAsync(webApp, resource, newModificationTime)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.SetResourceModificationTime Request using the Request from the ApiRequestFactory
@@ -2519,7 +2519,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
             DateTime newModificationTime, CancellationToken cancellationToken = default(CancellationToken))
         {
             var basicResp = await WebAppSetResourceModificationTimeAsync(webAppName, resource.Name,
-                newModificationTime.ToString(DateTimeFormatting.ApiDateTimeFormat), cancellationToken);
+                newModificationTime.ToString(DateTimeFormatting.ApiDateTimeFormat), cancellationToken).ConfigureAwait(false);
             var last_mod = basicResp.NewResource.Last_modified;
             basicResp.NewResource = resource.ShallowCopy();
             basicResp.NewResource.Last_modified = last_mod;
@@ -2535,7 +2535,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// Last_Modified: which equals the newModificationTime
         /// </returns>
         public ApiTrueWithResourceResponse WebAppSetResourceModificationTime(string webAppName, ApiWebAppResource resource, DateTime newModificationTime)
-            => WebAppSetResourceModificationTimeAsync(webAppName, resource, newModificationTime).GetAwaiter().GetResult();
+            => Task.Run(() => WebAppSetResourceModificationTimeAsync(webAppName, resource, newModificationTime)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.SetResourceModificationTime Request using the Request from the ApiRequestFactory
@@ -2550,7 +2550,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTrueWithResourceResponse> WebAppSetResourceModificationTimeAsync(string webAppName, ApiWebAppResource resource,
             string newModificationTime, CancellationToken cancellationToken = default(CancellationToken))
         {
-            var basicResp = await WebAppSetResourceModificationTimeAsync(webAppName, resource.Name, newModificationTime, cancellationToken);
+            var basicResp = await WebAppSetResourceModificationTimeAsync(webAppName, resource.Name, newModificationTime, cancellationToken).ConfigureAwait(false);
             var last_mod = basicResp.NewResource.Last_modified;
             basicResp.NewResource = resource.ShallowCopy();
             basicResp.NewResource.Last_modified = last_mod;
@@ -2566,7 +2566,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// Last_Modified: which equals the newModificationTime
         /// </returns>
         public ApiTrueWithResourceResponse WebAppSetResourceModificationTime(string webAppName, ApiWebAppResource resource, string newModificationTime)
-            => WebAppSetResourceModificationTimeAsync(webAppName, resource, newModificationTime).GetAwaiter().GetResult();
+            => Task.Run(() => WebAppSetResourceModificationTimeAsync(webAppName, resource, newModificationTime)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.SetResourceVisibility Request using the Request from the ApiRequestFactory
@@ -2583,7 +2583,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
             ApiWebAppResourceVisibility newResourceVisibility, CancellationToken cancellationToken = default(CancellationToken))
         {
             var req = _apiRequestFactory.GetApiSetResourceVisibilityRequest(webAppName, resourceName, newResourceVisibility);
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var responseObj = new ApiTrueWithResourceResponse();
             responseObj.TrueOnSuccesResponse = JsonConvert.DeserializeObject<ApiTrueOnSuccessResponse>(response);
             if (responseObj.TrueOnSuccesResponse.Result)
@@ -2603,7 +2603,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// Visibility: which equals the newVisibility
         /// </returns>
         public ApiTrueWithResourceResponse WebAppSetResourceVisibility(string webAppName, string resourceName, ApiWebAppResourceVisibility newResourceVisibility)
-            => WebAppSetResourceVisibilityAsync(webAppName, resourceName, newResourceVisibility).GetAwaiter().GetResult();
+            => Task.Run(() => WebAppSetResourceVisibilityAsync(webAppName, resourceName, newResourceVisibility)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.SetResourceVisibility Request using the Request from the ApiRequestFactory
@@ -2619,7 +2619,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTrueWithResourceResponse> WebAppSetResourceVisibilityAsync(ApiWebAppData webApp, string resourceName,
             ApiWebAppResourceVisibility newResourceVisibility, CancellationToken cancellationToken = default(CancellationToken))
         {
-            return await WebAppSetResourceVisibilityAsync(webApp.Name, resourceName, newResourceVisibility, cancellationToken);
+            return await WebAppSetResourceVisibilityAsync(webApp.Name, resourceName, newResourceVisibility, cancellationToken).ConfigureAwait(false);
         }
         /// <summary>
         /// Send a WebApp.SetResourceVisibility Request using the Request from the ApiRequestFactory
@@ -2632,7 +2632,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// Visibility: which equals the newResourceVisibility
         /// </returns>
         public ApiTrueWithResourceResponse WebAppSetResourceVisibility(ApiWebAppData webApp, string resourceName, ApiWebAppResourceVisibility newResourceVisibility)
-            => WebAppSetResourceVisibilityAsync(webApp, resourceName, newResourceVisibility).GetAwaiter().GetResult();
+            => Task.Run(() => WebAppSetResourceVisibilityAsync(webApp, resourceName, newResourceVisibility)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.SetResourceVisibility Request using the Request from the ApiRequestFactory
@@ -2647,7 +2647,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTrueWithResourceResponse> WebAppSetResourceVisibilityAsync(ApiWebAppData webApp, ApiWebAppResource resource,
             ApiWebAppResourceVisibility newResourceVisibility, CancellationToken cancellationToken = default(CancellationToken))
         {
-            var basicResp = await WebAppSetResourceVisibilityAsync(webApp.Name, resource.Name, newResourceVisibility, cancellationToken);
+            var basicResp = await WebAppSetResourceVisibilityAsync(webApp.Name, resource.Name, newResourceVisibility, cancellationToken).ConfigureAwait(false);
             basicResp.NewResource = resource.ShallowCopy();
             basicResp.NewResource.Visibility = newResourceVisibility;
             return basicResp;
@@ -2662,7 +2662,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// Visibility: which equals the newResourceVisibility
         /// </returns>
         public ApiTrueWithResourceResponse WebAppSetResourceVisibility(ApiWebAppData webApp, ApiWebAppResource resource, ApiWebAppResourceVisibility newResourceVisibility)
-           => WebAppSetResourceVisibilityAsync(webApp, resource, newResourceVisibility).GetAwaiter().GetResult();
+           => Task.Run(() => WebAppSetResourceVisibilityAsync(webApp, resource, newResourceVisibility)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.SetResourceVisibility Request using the Request from the ApiRequestFactory
@@ -2677,7 +2677,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTrueWithResourceResponse> WebAppSetResourceVisibilityAsync(string webAppName, ApiWebAppResource resource,
             ApiWebAppResourceVisibility newResourceVisibility, CancellationToken cancellationToken = default(CancellationToken))
         {
-            var basicResp = await WebAppSetResourceVisibilityAsync(webAppName, resource.Name, newResourceVisibility, cancellationToken);
+            var basicResp = await WebAppSetResourceVisibilityAsync(webAppName, resource.Name, newResourceVisibility, cancellationToken).ConfigureAwait(false);
             basicResp.NewResource = resource.ShallowCopy();
             basicResp.NewResource.Visibility = newResourceVisibility;
             return basicResp;
@@ -2692,7 +2692,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// Visibility: which equals the newResourceVisibility
         /// </returns>
         public ApiTrueWithResourceResponse WebAppSetResourceVisibility(string webAppName, ApiWebAppResource resource, ApiWebAppResourceVisibility newResourceVisibility)
-            => WebAppSetResourceVisibilityAsync(webAppName, resource, newResourceVisibility).GetAwaiter().GetResult();
+            => Task.Run(() => WebAppSetResourceVisibilityAsync(webAppName, resource, newResourceVisibility)).GetAwaiter().GetResult();
 
         /// <summary>
         ///  Function to get the ByteArray and the HTTP response Requested by a Ticket (e.g. DownloadResource)
@@ -2706,7 +2706,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
             {
                 request_body.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/octet-stream");
                 // do not dispose response here since it is returned and should be disposed by the caller to ensure the content can be read (!)
-                var response = await _httpClient.PostAsync($"/api/ticket?id={ticketId}", request_body, cancellationToken);
+                var response = await _httpClient.PostAsync($"/api/ticket?id={ticketId}", request_body, cancellationToken).ConfigureAwait(false);
                 response.EnsureSuccessStatusCode();
                 return response;
             }
@@ -2718,7 +2718,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="ticketId">Id of the Ticket - will be used to send the request to the endpoint /api/ticket?id=+ticketId</param>
         /// <returns>HTTP response</returns>
         public HttpResponseMessage DownloadTicketAndGetResponse(string ticketId)
-            => DownloadTicketAndGetResponseAsync(ticketId).GetAwaiter().GetResult();
+            => Task.Run(() => DownloadTicketAndGetResponseAsync(ticketId)).GetAwaiter().GetResult();
 
         /// <summary>
         ///  Function to get the ByteArray and the HTTP response Requested by a Ticket (e.g. DownloadResource)
@@ -2727,7 +2727,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="cancellationToken">Cancellation token to cancel pending requests.</param>
         /// <returns>HTTP response</returns>
         public async Task<HttpResponseMessage> DownloadTicketAndGetResponseAsync(ApiTicket ticket, CancellationToken cancellationToken = default(CancellationToken))
-            => await DownloadTicketAndGetResponseAsync(ticket.Id, cancellationToken);
+            => await DownloadTicketAndGetResponseAsync(ticket.Id, cancellationToken).ConfigureAwait(false);
 
         /// <summary>
         ///  Function to get the ByteArray and the HTTP response Requested by a Ticket (e.g. DownloadResource)
@@ -2735,7 +2735,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="ticket">The Ticket - will be used to send the request to the endpoint /api/ticket?id=+ticketId</param>
         /// <returns>HTTP response</returns>
         public HttpResponseMessage DownloadTicketAndGetResponse(ApiTicket ticket)
-            => DownloadTicketAndGetResponseAsync(ticket).GetAwaiter().GetResult();
+            => Task.Run(() => DownloadTicketAndGetResponseAsync(ticket)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Function to get the ByteArray Requested by a Ticket (e.g. DownloadResource)
@@ -2745,8 +2745,8 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <returns>Bytearray given from the PLC</returns>
         public async Task<byte[]> DownloadTicketAsync(string ticketId, CancellationToken cancellationToken = default(CancellationToken))
         {
-            var response = await DownloadTicketAndGetResponseAsync(ticketId, cancellationToken);
-            return await response.Content.ReadAsByteArrayAsync();
+            var response = await DownloadTicketAndGetResponseAsync(ticketId, cancellationToken).ConfigureAwait(false);
+            return await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
         }
 
         /// <summary>
@@ -2754,7 +2754,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// </summary>
         /// <param name="ticketId">Id of the Ticket - will be used to send the request to the endpoint /api/ticket?id=+ticketId</param>
         /// <returns>Bytearray given from the PLC</returns>
-        public byte[] DownloadTicket(string ticketId) => DownloadTicketAsync(ticketId).GetAwaiter().GetResult();
+        public byte[] DownloadTicket(string ticketId) => Task.Run(() => DownloadTicketAsync(ticketId)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Function to get the ByteArray Requested by a Ticket (e.g. DownloadResource)
@@ -2763,14 +2763,14 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="cancellationToken">Cancellation token to cancel pending requests.</param>
         /// <returns>Bytearray given from the PLC</returns>
         public async Task<byte[]> DownloadTicketAsync(ApiTicket ticket, CancellationToken cancellationToken = default(CancellationToken))
-         => await DownloadTicketAsync(ticket.Id, cancellationToken);
+         => await DownloadTicketAsync(ticket.Id, cancellationToken).ConfigureAwait(false);
 
         /// <summary>
         /// Function to get the ByteArray Requested by a Ticket (e.g. DownloadResource)
         /// </summary>
         /// <param name="ticket">The Ticket - will be used to send the request to the endpoint /api/ticket?id=+ticketId</param>
         /// <returns>Bytearray given from the PLC</returns>
-        public byte[] DownloadTicket(ApiTicket ticket) => DownloadTicketAsync(ticket).GetAwaiter().GetResult();
+        public byte[] DownloadTicket(ApiTicket ticket) => Task.Run(() => DownloadTicketAsync(ticket)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Function to send the ByteArrayContent for a Ticket (e.g. CreateResource)
@@ -2785,7 +2785,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
             data.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/octet-stream");
             try
             {
-                using (var response = await _httpClient.PostAsync($"/api/ticket?id={ticketId}", data, cancellationToken))
+                using (var response = await _httpClient.PostAsync($"/api/ticket?id={ticketId}", data, cancellationToken).ConfigureAwait(false))
                 {
                     response.EnsureSuccessStatusCode();
                 }
@@ -2805,7 +2805,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="ticketId">Id of the Ticket - will be used to send the request to the endpoint /api/ticket?id=ticketId</param>
         /// <param name="data">ByteArray that should be sent to the plc Ticketing Endpoint</param>
         /// <returns>Task/void</returns>
-        public void UploadTicket(string ticketId, ByteArrayContent data) => UploadTicketAsync(ticketId, data).GetAwaiter().GetResult();
+        public void UploadTicket(string ticketId, ByteArrayContent data) => Task.Run(() => UploadTicketAsync(ticketId, data)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Function to send the ByteArrayContent for a Ticket (e.g. CreateResource)
@@ -2816,7 +2816,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="cancellationToken">Enables the method to terminate its operation if a cancellation is requested from it's CancellationTokenSource.</param>
         /// <returns>Task/void</returns>
         public async Task UploadTicketAsync(ApiTicket ticket, ByteArrayContent data, CancellationToken cancellationToken = default(CancellationToken))
-            => await UploadTicketAsync(ticket.Id, data, cancellationToken);
+            => await UploadTicketAsync(ticket.Id, data, cancellationToken).ConfigureAwait(false);
 
         /// <summary>
         /// Function to send the ByteArrayContent for a Ticket (e.g. CreateResource)
@@ -2826,7 +2826,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="data">ByteArray that should be sent to the plc Ticketing Endpoint</param>
         /// <returns>Task/void</returns>
         public void UploadTicket(ApiTicket ticket, ByteArrayContent data)
-            => UploadTicketAsync(ticket, data).GetAwaiter().GetResult();
+            => Task.Run(() => UploadTicketAsync(ticket, data)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Function to Read and send the ByteArrayContent for a file with the Ticketing Endpoint Ticket (e.g. CreateResource)
@@ -2844,7 +2844,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
             }
             using (var fileContent = new ByteArrayContent(File.ReadAllBytes(pathToFile)))
             {
-                await UploadTicketAsync(ticketId, fileContent, cancellationToken);
+                await UploadTicketAsync(ticketId, fileContent, cancellationToken).ConfigureAwait(false);
             }
         }
         /// <summary>
@@ -2854,7 +2854,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="ticketId">Id of the Ticket - will be used to send the request to the endpoint /api/ticket?id=ticketId</param>
         /// <param name="pathToFile">File Bytes will be Read and saved into ByteArrayContent - then sent to the ticketing Endpoint</param>
         /// <returns>Task/void</returns>
-        public void UploadTicket(string ticketId, string pathToFile) => UploadTicketAsync(ticketId, pathToFile).GetAwaiter().GetResult();
+        public void UploadTicket(string ticketId, string pathToFile) => Task.Run(() => UploadTicketAsync(ticketId, pathToFile)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Function to Read and send the ByteArrayContent for a file with the Ticketing Endpoint Ticket (e.g. CreateResource)
@@ -2865,7 +2865,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="cancellationToken">Enables the method to terminate its operation if a cancellation is requested from it's CancellationTokenSource.</param>
         /// <returns>Task/void</returns>
         public async Task UploadTicketAsync(string ticketId, FileInfo pathToFile, CancellationToken cancellationToken = default(CancellationToken))
-            => await UploadTicketAsync(ticketId, pathToFile.FullName, cancellationToken);
+            => await UploadTicketAsync(ticketId, pathToFile.FullName, cancellationToken).ConfigureAwait(false);
         /// <summary>
         /// Function to Read and send the ByteArrayContent for a file with the Ticketing Endpoint Ticket (e.g. CreateResource)
         /// MediaTypeHeaderValue: application/octet-stream
@@ -2874,7 +2874,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="pathToFile">File Bytes will be Read and saved into ByteArrayContent - then sent to the ticketing Endpoint</param>
         /// <returns>Task/void</returns>
         public void UploadTicket(string ticketId, FileInfo pathToFile)
-            => UploadTicketAsync(ticketId, pathToFile).GetAwaiter().GetResult();
+            => Task.Run(() => UploadTicketAsync(ticketId, pathToFile)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Function to Read and send the ByteArrayContent for a file with the Ticketing Endpoint Ticket (e.g. CreateResource)
@@ -2885,7 +2885,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="cancellationToken">Enables the method to terminate its operation if a cancellation is requested from it's CancellationTokenSource.</param>
         /// <returns>Task/void</returns>
         public async Task UploadTicketAsync(ApiTicket ticket, string pathToFile, CancellationToken cancellationToken = default(CancellationToken))
-         => await UploadTicketAsync(ticket.Id, pathToFile, cancellationToken);
+         => await UploadTicketAsync(ticket.Id, pathToFile, cancellationToken).ConfigureAwait(false);
 
         /// <summary>
         /// Function to Read and send the ByteArrayContent for a file with the Ticketing Endpoint Ticket (e.g. CreateResource)
@@ -2894,7 +2894,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="ticket">Id of the Ticket - will be used to send the request to the endpoint /api/ticket?id=ticketId</param>
         /// <param name="pathToFile">File Bytes will be Read and saved into ByteArrayContent - then sent to the ticketing Endpoint</param>
         /// <returns>Task/void</returns>
-        public void UploadTicket(ApiTicket ticket, string pathToFile) => UploadTicketAsync(ticket, pathToFile).GetAwaiter().GetResult();
+        public void UploadTicket(ApiTicket ticket, string pathToFile) => Task.Run(() => UploadTicketAsync(ticket, pathToFile)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Function to Read and send the ByteArrayContent for a file with the Ticketing Endpoint Ticket (e.g. CreateResource)
@@ -2905,7 +2905,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="cancellationToken">Enables the method to terminate its operation if a cancellation is requested from it's CancellationTokenSource.</param>
         /// <returns>Task/void</returns>
         public async Task UploadTicketAsync(ApiTicket ticket, FileInfo pathToFile, CancellationToken cancellationToken = default(CancellationToken))
-            => await UploadTicketAsync(ticket, pathToFile.FullName, cancellationToken);
+            => await UploadTicketAsync(ticket, pathToFile.FullName, cancellationToken).ConfigureAwait(false);
         /// <summary>
         /// Function to Read and send the ByteArrayContent for a file with the Ticketing Endpoint Ticket (e.g. CreateResource)
         /// MediaTypeHeaderValue: application/octet-stream
@@ -2914,7 +2914,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="pathToFile">File Bytes will be Read and saved into ByteArrayContent - then sent to the ticketing Endpoint</param>
         /// <returns>Task/void</returns>
         public void UploadTicket(ApiTicket ticket, FileInfo pathToFile)
-            => UploadTicketAsync(ticket, pathToFile).GetAwaiter().GetResult();
+            => Task.Run(() => UploadTicketAsync(ticket, pathToFile)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Relogin
@@ -2926,8 +2926,8 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <returns>ApiLoginResponse</returns>
         public async Task<ApiLoginResponse> ReLoginAsync(string userName, string password, bool? includeWebApplicationCookie = null, CancellationToken cancellationToken = default(CancellationToken))
         {
-            await ApiLogoutAsync(cancellationToken);
-            return await ApiLoginAsync(userName, password, includeWebApplicationCookie, cancellationToken);
+            await ApiLogoutAsync(cancellationToken).ConfigureAwait(false);
+            return await ApiLoginAsync(userName, password, includeWebApplicationCookie, cancellationToken).ConfigureAwait(false);
         }
 
         /// <summary>
@@ -2941,8 +2941,8 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <returns>ApiLoginResponse</returns>
         public async Task<ApiLoginResponse> ReLoginAsync(string userName, string password, ApiAuthenticationMode loginMode, bool? includeWebApplicationCookie = null, CancellationToken cancellationToken = default(CancellationToken))
         {
-            await ApiLogoutAsync(cancellationToken);
-            return await ApiLoginAsync(userName, password, loginMode, includeWebApplicationCookie, cancellationToken);
+            await ApiLogoutAsync(cancellationToken).ConfigureAwait(false);
+            return await ApiLoginAsync(userName, password, loginMode, includeWebApplicationCookie, cancellationToken).ConfigureAwait(false);
         }
 
         /// <summary>
@@ -2952,7 +2952,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="password">Password for the user to login with</param>
         /// <param name="includeWebApplicationCookie">Used to determine whether or not a WebApplicationCookie should be included in the Response (Result)</param>
         /// <returns>ApiLoginResponse</returns>
-        public ApiLoginResponse ReLogin(string userName, string password, bool? includeWebApplicationCookie = null) => ReLoginAsync(userName, password, includeWebApplicationCookie).GetAwaiter().GetResult();
+        public ApiLoginResponse ReLogin(string userName, string password, bool? includeWebApplicationCookie = null) => Task.Run(() => ReLoginAsync(userName, password, includeWebApplicationCookie)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Relogin
@@ -2962,7 +2962,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="includeWebApplicationCookie">Used to determine whether or not a WebApplicationCookie should be included in the Response (Result)</param>
         /// <param name="loginMode">The mode defines where the login shall be performed. All available modes supported by API method Api.GetAuthenticationMode can be passed. </param>
         /// <returns>ApiLoginResponse</returns>
-        public ApiLoginResponse ReLogin(string userName, string password, ApiAuthenticationMode loginMode, bool? includeWebApplicationCookie = null) => ReLoginAsync(userName, password, loginMode, includeWebApplicationCookie).GetAwaiter().GetResult();
+        public ApiLoginResponse ReLogin(string userName, string password, ApiAuthenticationMode loginMode, bool? includeWebApplicationCookie = null) => Task.Run(() => ReLoginAsync(userName, password, loginMode, includeWebApplicationCookie)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a Api.Login Request using the Request from the ApiRequestFactory
@@ -2971,7 +2971,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="password">Password for the user to login with</param>
         /// <param name="includeWebApplicationCookie">Used to determine whether or not a WebApplicationCookie should be included in the Response (Result)</param>
         /// <returns>ApiLoginResponse: contains ApiTokenResult: Token(auth token string) and if requested Web_application_cookie</returns>
-        public ApiLoginResponse ApiLogin(string userName, string password, bool? includeWebApplicationCookie = null) => ApiLoginAsync(userName, password, includeWebApplicationCookie).GetAwaiter().GetResult();
+        public ApiLoginResponse ApiLogin(string userName, string password, bool? includeWebApplicationCookie = null) => Task.Run(() => ApiLoginAsync(userName, password, includeWebApplicationCookie)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a Api.Login Request using the Request from the ApiRequestFactory
@@ -2981,7 +2981,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="mode">The mode defines where the login shall be performed. All available modes supported by API method Api.GetAuthenticationMode can be passed. </param>
         /// <param name="includeWebApplicationCookie">Used to determine whether or not a WebApplicationCookie should be included in the Response (Result)</param>
         /// <returns>ApiLoginResponse: contains ApiTokenResult: Token(auth token string) and if requested Web_application_cookie</returns>
-        public ApiLoginResponse ApiLogin(string userName, string password, ApiAuthenticationMode mode, bool? includeWebApplicationCookie = null) => ApiLoginAsync(userName, password, mode, includeWebApplicationCookie).GetAwaiter().GetResult();
+        public ApiLoginResponse ApiLogin(string userName, string password, ApiAuthenticationMode mode, bool? includeWebApplicationCookie = null) => Task.Run(() => ApiLoginAsync(userName, password, mode, includeWebApplicationCookie)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a Api.Login Request 
@@ -2993,7 +2993,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <returns>ApiLoginResponse: contains ApiTokenResult: Token(auth token string) and if requested Web_application_cookie</returns>
         public async Task<ApiLoginResponse> ApiLoginAsync(string userName, string password, bool? includeWebApplicationCookie = null, CancellationToken cancellationToken = default(CancellationToken))
         {
-            return await ApiLoginBaseAsync(userName, password, null, includeWebApplicationCookie, cancellationToken);
+            return await ApiLoginBaseAsync(userName, password, null, includeWebApplicationCookie, cancellationToken).ConfigureAwait(false);
         }
 
         /// <summary>
@@ -3007,7 +3007,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <returns>ApiLoginResponse: contains ApiTokenResult: Token(auth token string) and if requested Web_application_cookie</returns>
         public async Task<ApiLoginResponse> ApiLoginAsync(string userName, string password, ApiAuthenticationMode mode, bool? includeWebApplicationCookie = null, CancellationToken cancellationToken = default(CancellationToken))
         {
-            return await ApiLoginBaseAsync(userName, password, mode, includeWebApplicationCookie, cancellationToken);
+            return await ApiLoginBaseAsync(userName, password, mode, includeWebApplicationCookie, cancellationToken).ConfigureAwait(false);
         }
 
         /// <summary>
@@ -3022,7 +3022,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         private async Task<ApiLoginResponse> ApiLoginBaseAsync(string userName, string password, ApiAuthenticationMode? mode = null, bool? includeWebApplicationCookie = null, CancellationToken cancellationToken = default(CancellationToken))
         {
             var req = _apiRequestFactory.GetApiLoginRequest(userName, password, includeWebApplicationCookie, mode);
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             ApiLoginResponse responseObj;
             responseObj = JsonConvert.DeserializeObject<ApiLoginResponse>(response);
             if (!string.IsNullOrEmpty(responseObj.Result.Token))
@@ -3062,10 +3062,10 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
                 using (var requestBody = new ByteArrayContent(chunk))
                 {
                     requestBody.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(ContentType);
-                    using (var response = await _httpClient.PostAsync(JsonRpcApi, requestBody, cancellationToken))
+                    using (var response = await _httpClient.PostAsync(JsonRpcApi, requestBody, cancellationToken).ConfigureAwait(false))
                     {
                         _apiResponseChecker.CheckHttpResponseForErrors(response, Encoding.UTF8.GetString(chunk));
-                        var responseString = await response.Content.ReadAsStringAsync();
+                        var responseString = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
 
                         // Deserialize error and success responses.
                         var errorResponses = JsonConvert.DeserializeObject<IEnumerable<ApiErrorModel>>(responseString)
@@ -3094,7 +3094,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// </summary>
         /// <param name="apiRequests">Api Requests to be sent as Bulk</param>
         /// <returns>List of ApiResultResponses with Result as object - not "directly" casted to the expected Result type</returns>
-        public ApiBulkResponse ApiBulk(IEnumerable<IApiRequest> apiRequests) => ApiBulkAsync(apiRequests).GetAwaiter().GetResult();
+        public ApiBulkResponse ApiBulk(IEnumerable<IApiRequest> apiRequests) => Task.Run(() => ApiBulkAsync(apiRequests)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a Plc.ReadSystemTime Request
@@ -3103,7 +3103,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiPlcReadSystemTimeResponse> PlcReadSystemTimeAsync(CancellationToken cancellationToken = default(CancellationToken))
         {
             var req = _apiRequestFactory.GetApiPlcReadSystemTimeRequest();
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var responseObj = JsonConvert.DeserializeObject<ApiPlcReadSystemTimeResponse>(response);
             return responseObj;
         }
@@ -3112,7 +3112,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// Send a Plc.ReadSystemTime Request
         /// </summary>
         /// <returns>Current Plc Utc System Time</returns>
-        public ApiPlcReadSystemTimeResponse PlcReadSystemTime() => PlcReadSystemTimeAsync().GetAwaiter().GetResult();
+        public ApiPlcReadSystemTimeResponse PlcReadSystemTime() => Task.Run(() => PlcReadSystemTimeAsync()).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send an Plc.SetSystemTime Request
@@ -3123,7 +3123,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTrueOnSuccessResponse> PlcSetSystemTimeAsync(DateTime timestamp, CancellationToken cancellationToken = default(CancellationToken))
         {
             var req = _apiRequestFactory.GetApiPlcSetSystemTimeRequest(timestamp);
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var responseObj = JsonConvert.DeserializeObject<ApiTrueOnSuccessResponse>(response);
             return responseObj;
         }
@@ -3133,7 +3133,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="timestamp">The timestamp of the system time to be set</param>
         /// <returns>True if time was set successfully</returns>
         public ApiTrueOnSuccessResponse PlcSetSystemTime(DateTime timestamp) =>
-            PlcSetSystemTimeAsync(timestamp).GetAwaiter().GetResult();
+            Task.Run(() => PlcSetSystemTimeAsync(timestamp)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a Plc.ReadTimeSettings Request
@@ -3142,7 +3142,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiPlcReadTimeSettingsResponse> PlcReadTimeSettingsAsync(CancellationToken cancellationToken = default(CancellationToken))
         {
             var req = _apiRequestFactory.GetApiPlcReadTimeSettingsRequest();
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var responseObj = JsonConvert.DeserializeObject<ApiPlcReadTimeSettingsResponse>(response);
             return responseObj;
         }
@@ -3151,7 +3151,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// Send a Plc.ReadTimeSettings Request
         /// </summary>
         /// <returns>Current Plc Time Settings</returns>
-        public ApiPlcReadTimeSettingsResponse PlcReadTimeSettings() => PlcReadTimeSettingsAsync().GetAwaiter().GetResult();
+        public ApiPlcReadTimeSettingsResponse PlcReadTimeSettings() => Task.Run(() => PlcReadTimeSettingsAsync()).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a Plc.SetTimeSettings Request with parameters
@@ -3163,7 +3163,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTrueOnSuccessResponse> PlcSetTimeSettingsAsync(TimeSpan utcOffset, DaylightSavingsRule daylightSavings = null, CancellationToken cancellationToken = default(CancellationToken))
         {
             var req = _apiRequestFactory.GetApiPlcSetTimeSettingsRequest(utcOffset, daylightSavings);
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var responseObj = JsonConvert.DeserializeObject<ApiTrueOnSuccessResponse>(response);
             return responseObj;
         }
@@ -3175,7 +3175,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="daylightSavings">(Optional) Represents the settings for daylight-savings. If there is no daylight-savings rule configured, the utcOffset is applied to calculate the local time</param>
         /// <returns>True if the settings are applied successfully</returns>
         public ApiTrueOnSuccessResponse PlcSetTimeSettings(TimeSpan utcOffset, DaylightSavingsRule daylightSavings = null) =>
-            PlcSetTimeSettingsAsync(utcOffset, daylightSavings).GetAwaiter().GetResult();
+            Task.Run(() => PlcSetTimeSettingsAsync(utcOffset, daylightSavings)).GetAwaiter().GetResult();
         /// <summary>
         /// Send a Files.Browse Request
         /// </summary>
@@ -3186,7 +3186,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiBrowseFilesResponse> FilesBrowseAsync(string resource = null, CancellationToken cancellationToken = default(CancellationToken))
         {
             var req = _apiRequestFactory.GetApiFilesBrowseRequest(string.IsNullOrEmpty(resource) ? "/" : resource);
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var responseObj = JsonConvert.DeserializeObject<ApiBrowseFilesResponse>(response);
             return responseObj;
         }
@@ -3197,7 +3197,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="resource">Path of the directory or file relative to the memory card root to fetch the entry list. 
         /// The resource name must start with a "/". The parameter may be omitted.In that case, it will default to "/".</param>
         /// <returns>Browsed resources (files/dir/...)</returns>
-        public ApiBrowseFilesResponse FilesBrowse(string resource = null) => FilesBrowseAsync(resource).GetAwaiter().GetResult();
+        public ApiBrowseFilesResponse FilesBrowse(string resource = null) => Task.Run(() => FilesBrowseAsync(resource)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a Files.Browse Request
@@ -3206,14 +3206,14 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="cancellationToken">Enables the method to terminate its operation if a cancellation is requested from it's CancellationTokenSource.</param>
         /// <returns>Browsed resources (files/dir/...)</returns>
         public async Task<ApiBrowseFilesResponse> FilesBrowseAsync(ApiFileResource resource, CancellationToken cancellationToken = default(CancellationToken))
-            => await FilesBrowseAsync(resource.GetVarNameForMethods(), cancellationToken);
+            => await FilesBrowseAsync(resource.GetVarNameForMethods(), cancellationToken).ConfigureAwait(false);
 
         /// <summary>
         /// Send a Files.Browse Request
         /// </summary>
         /// <param name="resource">resource to browse: file/dir/...</param>
         /// <returns>Browsed resources (files/dir/...)</returns>
-        public ApiBrowseFilesResponse FilesBrowse(ApiFileResource resource) => FilesBrowseAsync(resource).GetAwaiter().GetResult();
+        public ApiBrowseFilesResponse FilesBrowse(ApiFileResource resource) => Task.Run(() => FilesBrowseAsync(resource)).GetAwaiter().GetResult();
 
 
         /// <summary>
@@ -3225,7 +3225,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTicketIdResponse> FilesDownloadAsync(string resource, CancellationToken cancellationToken = default(CancellationToken))
         {
             var req = _apiRequestFactory.GetApiFilesDownloadRequest(resource);
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var responseObj = JsonConvert.DeserializeObject<ApiTicketIdResponse>(response);
             return responseObj;
         }
@@ -3235,7 +3235,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// </summary>
         /// <param name="resource">Path of the file relative to the memory card root.</param>
         /// <returns>Ticket ID.</returns>
-        public ApiTicketIdResponse FilesDownload(string resource) => FilesDownloadAsync(resource).GetAwaiter().GetResult();
+        public ApiTicketIdResponse FilesDownload(string resource) => Task.Run(() => FilesDownloadAsync(resource)).GetAwaiter().GetResult();
 
 
         /// <summary>
@@ -3247,7 +3247,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTicketIdResponse> FilesCreateAsync(string resource, CancellationToken cancellationToken = default(CancellationToken))
         {
             var req = _apiRequestFactory.GetApiFilesCreateRequest(resource);
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var singleStringResp = JsonConvert.DeserializeObject<ApiSingleStringResponse>(response);
             var responseObj = new ApiTicketIdResponse(singleStringResp);
             return responseObj;
@@ -3258,7 +3258,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// </summary>
         /// <param name="resource">Path of the file relative to the memory card root.</param>
         /// <returns>Ticket ID.</returns>
-        public ApiTicketIdResponse FilesCreate(string resource) => FilesCreateAsync(resource).GetAwaiter().GetResult();
+        public ApiTicketIdResponse FilesCreate(string resource) => Task.Run(() => FilesCreateAsync(resource)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a Files.Create request
@@ -3267,14 +3267,14 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="cancellationToken">Enables the method to terminate its operation if a cancellation is requested from it's CancellationTokenSource.</param>
         /// <returns>Ticket ID.</returns>
         public async Task<ApiTicketIdResponse> FilesCreateAsync(FileInfo resource, CancellationToken cancellationToken = default(CancellationToken))
-        => await FilesCreateAsync(resource.FullName, cancellationToken);
+        => await FilesCreateAsync(resource.FullName, cancellationToken).ConfigureAwait(false);
 
         /// <summary>
         /// Send a Files.Create request
         /// </summary>
         /// <param name="resource">FileInfo for informations about the file to the memory card root.</param>
         /// <returns>Ticket ID.</returns>
-        public ApiTicketIdResponse FilesCreate(FileInfo resource) => FilesCreateAsync(resource).GetAwaiter().GetResult();
+        public ApiTicketIdResponse FilesCreate(FileInfo resource) => Task.Run(() => FilesCreateAsync(resource)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send Files.Rename request
@@ -3286,7 +3286,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTrueOnSuccessResponse> FilesRenameAsync(string resource, string new_resource, CancellationToken cancellationToken = default(CancellationToken))
         {
             var req = _apiRequestFactory.GetApiFilesRenameRequest(resource, new_resource);
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var responseObj = JsonConvert.DeserializeObject<ApiTrueOnSuccessResponse>(response);
             return responseObj;
         }
@@ -3297,7 +3297,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="resource">Current path of file/folder</param>
         /// <param name="new_resource">New path of file/folder</param>
         /// <returns>True if the file or folder is renamed successfully</returns>
-        public ApiTrueOnSuccessResponse FilesRename(string resource, string new_resource) => FilesRenameAsync(resource, new_resource).GetAwaiter().GetResult();
+        public ApiTrueOnSuccessResponse FilesRename(string resource, string new_resource) => Task.Run(() => FilesRenameAsync(resource, new_resource)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a Files.Delete Request
@@ -3308,7 +3308,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTrueOnSuccessResponse> FilesDeleteAsync(string resource, CancellationToken cancellationToken = default(CancellationToken))
         {
             var req = _apiRequestFactory.GetApiFilesDeleteRequest(resource);
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var responseObj = JsonConvert.DeserializeObject<ApiTrueOnSuccessResponse>(response);
             return responseObj;
         }
@@ -3318,7 +3318,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// </summary>
         /// <param name="resource">Path of the file relative to the memory card root.</param>
         /// <returns>True if the file is deleted successfully</returns>
-        public ApiTrueOnSuccessResponse FilesDelete(string resource) => FilesDeleteAsync(resource).GetAwaiter().GetResult();
+        public ApiTrueOnSuccessResponse FilesDelete(string resource) => Task.Run(() => FilesDeleteAsync(resource)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a Files.CreateDirectory Request
@@ -3329,7 +3329,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTrueOnSuccessResponse> FilesCreateDirectoryAsync(string resource, CancellationToken cancellationToken = default(CancellationToken))
         {
             var req = _apiRequestFactory.GetApiFilesCreateDirectoryRequest(resource);
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var responseObj = JsonConvert.DeserializeObject<ApiTrueOnSuccessResponse>(response);
             return responseObj;
         }
@@ -3339,7 +3339,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// </summary>
         /// <param name="resource">Path of the file relative to the memory card root.</param>
         /// <returns>True if the directory is created successfully</returns>
-        public ApiTrueOnSuccessResponse FilesCreateDirectory(string resource) => FilesCreateDirectoryAsync(resource).GetAwaiter().GetResult();
+        public ApiTrueOnSuccessResponse FilesCreateDirectory(string resource) => Task.Run(() => FilesCreateDirectoryAsync(resource)).GetAwaiter().GetResult();
 
 
         /// <summary>
@@ -3351,7 +3351,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTrueOnSuccessResponse> FilesCreateDirectoryAsync(DirectoryInfo resource, CancellationToken cancellationToken = default(CancellationToken))
         {
             var req = _apiRequestFactory.GetApiFilesCreateDirectoryRequest(resource.FullName);
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var responseObj = JsonConvert.DeserializeObject<ApiTrueOnSuccessResponse>(response);
             return responseObj;
         }
@@ -3361,7 +3361,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// </summary>
         /// <param name="resource">DirectoryInfo for informations about the file to the memory card root.</param>
         /// <returns>True if the directory is created successfully</returns>
-        public ApiTrueOnSuccessResponse FilesCreateDirectory(DirectoryInfo resource) => FilesCreateDirectoryAsync(resource).GetAwaiter().GetResult();
+        public ApiTrueOnSuccessResponse FilesCreateDirectory(DirectoryInfo resource) => Task.Run(() => FilesCreateDirectoryAsync(resource)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a Files.CreateDirectory Request
@@ -3372,7 +3372,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTrueOnSuccessResponse> FilesCreateDirectoryAsync(ApiFileResource resource, CancellationToken cancellationToken = default(CancellationToken))
         {
             var varNameForMethods = resource.GetVarNameForMethods();
-            return await FilesCreateDirectoryAsync(varNameForMethods, cancellationToken);
+            return await FilesCreateDirectoryAsync(varNameForMethods, cancellationToken).ConfigureAwait(false);
         }
 
 
@@ -3382,7 +3382,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="resource">The resource to create.</param>
         /// <returns>True if the directory is created successfully</returns>
         public ApiTrueOnSuccessResponse FilesCreateDirectory(ApiFileResource resource)
-         => FilesCreateDirectoryAsync(resource).GetAwaiter().GetResult();
+         => Task.Run(() => FilesCreateDirectoryAsync(resource)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a Files.DeleteDirectory Request
@@ -3393,7 +3393,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTrueOnSuccessResponse> FilesDeleteDirectoryAsync(string resource, CancellationToken cancellationToken = default(CancellationToken))
         {
             var req = _apiRequestFactory.GetApiFilesDeleteDirectoryRequest(resource);
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var responseObj = JsonConvert.DeserializeObject<ApiTrueOnSuccessResponse>(response);
             return responseObj;
         }
@@ -3403,7 +3403,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// </summary>
         /// <param name="resource">Path of the file relative to the memory card root.</param>
         /// <returns>True if the directory is deleted successfully</returns>
-        public ApiTrueOnSuccessResponse FilesDeleteDirectory(string resource) => FilesDeleteDirectoryAsync(resource).GetAwaiter().GetResult();
+        public ApiTrueOnSuccessResponse FilesDeleteDirectory(string resource) => Task.Run(() => FilesDeleteDirectoryAsync(resource)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a DataLogs.DownloadAndClear Request
@@ -3414,7 +3414,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTicketIdResponse> DatalogsDownloadAndClearAsync(string resource, CancellationToken cancellationToken = default(CancellationToken))
         {
             var req = _apiRequestFactory.GetApiDatalogsDownloadAndClearRequest(resource);
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var responseObj = JsonConvert.DeserializeObject<ApiTicketIdResponse>(response);
             return responseObj;
         }
@@ -3424,7 +3424,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// </summary>
         /// <param name="resource">Path of the file relative to the memory card root.</param>
         /// <returns>Ticket ID.</returns>
-        public ApiTicketIdResponse DatalogsDownloadAndClear(string resource) => DatalogsDownloadAndClearAsync(resource).GetAwaiter().GetResult();
+        public ApiTicketIdResponse DatalogsDownloadAndClear(string resource) => Task.Run(() => DatalogsDownloadAndClearAsync(resource)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send Plc.CreateBackup Request
@@ -3433,7 +3433,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTicketIdResponse> PlcCreateBackupAsync(CancellationToken cancellationToken = default(CancellationToken))
         {
             var req = _apiRequestFactory.GetPlcCreateBackupRequest();
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var responseObj = JsonConvert.DeserializeObject<ApiTicketIdResponse>(response);
             return responseObj;
         }
@@ -3442,7 +3442,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// Send Plc.CreateBackup Request
         /// </summary>
         /// <returns>Ticket ID.</returns>
-        public ApiTicketIdResponse PlcCreateBackup() => PlcCreateBackupAsync().GetAwaiter().GetResult();
+        public ApiTicketIdResponse PlcCreateBackup() => Task.Run(() => PlcCreateBackupAsync()).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a Plc.RestoreBackup Request
@@ -3453,7 +3453,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTicketIdResponse> PlcRestoreBackupAsync(string password = null, CancellationToken cancellationToken = default)
         {
             var req = _apiRequestFactory.GetPlcRestoreBackupRequest(password);
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var responseObj = JsonConvert.DeserializeObject<ApiTicketIdResponse>(response);
             return responseObj;
         }
@@ -3463,7 +3463,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// </summary>
         /// <param name="password">password for the user (needed for re-authentication after plc boot)</param>
         /// <returns>ApiTicketIdResponse</returns>
-        public ApiTicketIdResponse PlcRestoreBackup(string password = "") => PlcRestoreBackupAsync(password).GetAwaiter().GetResult();
+        public ApiTicketIdResponse PlcRestoreBackup(string password = "") => Task.Run(() => PlcRestoreBackupAsync(password)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a Files.Delete Request
@@ -3474,7 +3474,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTrueOnSuccessResponse> FilesDeleteAsync(ApiFileResource resource, CancellationToken cancellationToken = default)
         {
             var varNameForMethods = resource.GetVarNameForMethods();
-            return await FilesDeleteAsync(varNameForMethods, cancellationToken);
+            return await FilesDeleteAsync(varNameForMethods, cancellationToken).ConfigureAwait(false);
         }
 
         /// <summary>
@@ -3483,7 +3483,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="resource">the resource that shall be deleted.</param>
         /// <returns>True if the file is deleted successfully</returns>
         public ApiTrueOnSuccessResponse FilesDelete(ApiFileResource resource)
-        => FilesDeleteAsync(resource).GetAwaiter().GetResult();
+        => Task.Run(() => FilesDeleteAsync(resource)).GetAwaiter().GetResult();
 
 
         /// <summary>
@@ -3495,7 +3495,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTrueOnSuccessResponse> FilesDeleteDirectoryAsync(ApiFileResource resource, CancellationToken cancellationToken = default)
         {
             var varNameForMethods = resource.GetVarNameForMethods();
-            return await FilesDeleteDirectoryAsync(varNameForMethods, cancellationToken);
+            return await FilesDeleteDirectoryAsync(varNameForMethods, cancellationToken).ConfigureAwait(false);
         }
 
         /// <summary>
@@ -3504,7 +3504,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="resource">the directory to delete.</param>
         /// <returns>True if the directory is deleted successfully</returns>
         public ApiTrueOnSuccessResponse FilesDeleteDirectory(ApiFileResource resource)
-        => FilesDeleteDirectoryAsync(resource).GetAwaiter().GetResult();
+        => Task.Run(() => FilesDeleteDirectoryAsync(resource)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a Failsafe.ReadParameters request
@@ -3515,7 +3515,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiFailsafeReadParametersResponse> FailsafeReadParametersAsync(uint hwid, CancellationToken cancellationToken = default)
         {
             var req = _apiRequestFactory.GetFailsafeReadParametersRequest(hwid);
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var responseObj = JsonConvert.DeserializeObject<ApiFailsafeReadParametersResponse>(response);
             return responseObj;
         }
@@ -3526,7 +3526,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="hwid">The hardware identifier from which the parameters shall be read</param>
         /// <returns>Response with Failsafe parameters</returns>
         public ApiFailsafeReadParametersResponse FailsafeReadParameters(uint hwid) =>
-            FailsafeReadParametersAsync(hwid).GetAwaiter().GetResult();
+            Task.Run(() => FailsafeReadParametersAsync(hwid)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a Failsafe.ReadRuntimeGroups request
@@ -3535,7 +3535,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiFailsafeReadRuntimeGroupsResponse> FailsafeReadRuntimeGroupsAsync(CancellationToken cancellationToken = default(CancellationToken))
         {
             var req = _apiRequestFactory.GetFailsafeReadRuntimeGroupsRequest();
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var responseObj = JsonConvert.DeserializeObject<ApiFailsafeReadRuntimeGroupsResponse>(response);
             return responseObj;
         }
@@ -3544,7 +3544,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// Send a Failsafe.ReadRuntimeGroups request
         /// </summary>
         /// <returns>Response with Runtime Groups</returns>
-        public ApiFailsafeReadRuntimeGroupsResponse FailsafeReadRuntimeGroups() => FailsafeReadRuntimeGroupsAsync().GetAwaiter().GetResult();
+        public ApiFailsafeReadRuntimeGroupsResponse FailsafeReadRuntimeGroups() => Task.Run(() => FailsafeReadRuntimeGroupsAsync()).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send an Api.GetPasswordPolicy request
@@ -3553,7 +3553,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiGetPasswordPolicyResponse> ApiGetPasswordPolicyAsync(ApiAuthenticationMode mode = ApiAuthenticationMode.Local, CancellationToken cancellationToken = default)
         {
             var req = _apiRequestFactory.GetApiGetPasswordPolicyRequest(mode);
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var responseObj = JsonConvert.DeserializeObject<ApiGetPasswordPolicyResponse>(response);
             return responseObj;
         }
@@ -3562,7 +3562,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// Send an Api.GetPasswordPolicy request
         /// </summary>
         /// <returns>ApiGetPasswordPolicy response</returns>
-        public ApiGetPasswordPolicyResponse ApiGetPasswordPolicy(ApiAuthenticationMode mode = ApiAuthenticationMode.Local) => ApiGetPasswordPolicyAsync(mode).GetAwaiter().GetResult();
+        public ApiGetPasswordPolicyResponse ApiGetPasswordPolicy(ApiAuthenticationMode mode = ApiAuthenticationMode.Local) => Task.Run(() => ApiGetPasswordPolicyAsync(mode)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send an Api.GetAuthenticationMode request
@@ -3571,7 +3571,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiGetAuthenticationModeResponse> ApiGetAuthenticationModeAsync(CancellationToken cancellationToken = default(CancellationToken))
         {
             var req = _apiRequestFactory.GetApiGetAuthenticationModeRequest();
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var responseObj = JsonConvert.DeserializeObject<ApiGetAuthenticationModeResponse>(response);
             return responseObj;
         }
@@ -3580,7 +3580,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// Send an Api.GetAuthenticationMode request
         /// </summary>
         /// <returns>A response containing the authentication modes</returns>
-        public ApiGetAuthenticationModeResponse ApiGetAuthenticationMode() => ApiGetAuthenticationModeAsync().GetAwaiter().GetResult();
+        public ApiGetAuthenticationModeResponse ApiGetAuthenticationMode() => Task.Run(() => ApiGetAuthenticationModeAsync()).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a Project.ReadLanguages Request
@@ -3591,7 +3591,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiReadLanguagesResponse> ProjectReadLanguagesAsync(ApiReadLanguagesMode? mode = null, CancellationToken cancellationToken = default(CancellationToken))
         {
             var req = _apiRequestFactory.GetApiProjectReadLanguagesRequest(mode);
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var responseObj = JsonConvert.DeserializeObject<ApiReadLanguagesResponse>(response);
             return responseObj;
         }
@@ -3601,7 +3601,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// </summary>
         /// <param name="mode">Determines whether all or only active languages should be returned. Default is 'active'.</param>
         /// <returns>Languages Response containing a list of languages</returns>
-        public ApiReadLanguagesResponse ProjectReadLanguages(ApiReadLanguagesMode? mode = null) => ProjectReadLanguagesAsync(mode).GetAwaiter().GetResult();
+        public ApiReadLanguagesResponse ProjectReadLanguages(ApiReadLanguagesMode? mode = null) => Task.Run(() => ProjectReadLanguagesAsync(mode)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a Plc.ReadModeSelectorState request
@@ -3612,7 +3612,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiPlcReadModeSelectorStateResponse> PlcReadModeSelectorStateAsync(ApiPlcRedundancyId redundancyId = ApiPlcRedundancyId.StandardPLC, CancellationToken cancellationToken = default)
         {
             var req = _apiRequestFactory.GetApiPlcReadModeSelectorStateRequest(redundancyId);
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             return JsonConvert.DeserializeObject<ApiPlcReadModeSelectorStateResponse>(response);
         }
 
@@ -3622,7 +3622,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="redundancyId">In an R/H system, a PLC with ID 1 (primary) or 2 (backup). For standard PLCs, enum value 0 (StandardPLC) is required.</param>
         /// <returns>Mode Selector state</returns>
         public ApiPlcReadModeSelectorStateResponse PlcReadModeSelectorState(ApiPlcRedundancyId redundancyId = ApiPlcRedundancyId.StandardPLC) =>
-            PlcReadModeSelectorStateAsync(redundancyId).GetAwaiter().GetResult();
+            Task.Run(() => PlcReadModeSelectorStateAsync(redundancyId)).GetAwaiter().GetResult();
 
         /// <summary>
         /// This API method allows the user to read content of the PLC-internal syslog ring buffer.
@@ -3638,7 +3638,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiSyslogBrowseResponse> ApiSyslogBrowseAsync(ApiPlcRedundancyId redundancyId = ApiPlcRedundancyId.StandardPLC, uint? count = null, uint? first = null, CancellationToken cancellationToken = default)
         {
             var req = _apiRequestFactory.GetApiSyslogBrowseRequest(redundancyId, count, first);
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             return JsonConvert.DeserializeObject<ApiSyslogBrowseResponse>(response);
         }
         /// <summary>
@@ -3651,7 +3651,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="first">Optionally allows the user to provide the id of an entry as a starting point for the returned entries array. <br/>
         ///                     This allows the user to traverse through the syslog buffer using multiple API calls.</param>
         /// <returns>ApiSyslogBrowseResponse</returns>
-        public ApiSyslogBrowseResponse ApiSyslogBrowse(ApiPlcRedundancyId redundancyId = ApiPlcRedundancyId.StandardPLC, uint? count = null, uint? first = null) => ApiSyslogBrowseAsync(redundancyId, count, first).GetAwaiter().GetResult();
+        public ApiSyslogBrowseResponse ApiSyslogBrowse(ApiPlcRedundancyId redundancyId = ApiPlcRedundancyId.StandardPLC, uint? count = null, uint? first = null) => Task.Run(() => ApiSyslogBrowseAsync(redundancyId, count, first)).GetAwaiter().GetResult();
 
         /// <summary>
         /// This method allows the user to acknowledge a single alarm. <br/>
@@ -3664,7 +3664,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTrueOnSuccessResponse> AlarmsAcknowledgeAsync(string id, CancellationToken cancellationToken = default(CancellationToken))
         {
             var req = _apiRequestFactory.GetApiAlarmsAcknowledgeRequest(id);
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             return JsonConvert.DeserializeObject<ApiTrueOnSuccessResponse>(response);
         }
         /// <summary>
@@ -3674,7 +3674,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="id">The Acknowledgement ID of the alarm which shall be acknowledged. <br/>
         /// The acknowledgement ID can be found in the alarm object that was returned by method Alarms.Browse.</param>
         /// <returns>ApiTrueOnSuccessResponse</returns>
-        public ApiTrueOnSuccessResponse AlarmsAcknowledge(string id) => AlarmsAcknowledgeAsync(id).GetAwaiter().GetResult();
+        public ApiTrueOnSuccessResponse AlarmsAcknowledge(string id) => Task.Run(() => AlarmsAcknowledgeAsync(id)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a Alarms.Browse request
@@ -3695,7 +3695,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiAlarmsBrowseResponse> ApiAlarmsBrowseAsync(CultureInfo language, int? count = null, string alarm_id = null, ApiAlarms_RequestFilters filters = null, CancellationToken cancellationToken = default)
         {
             var req = _apiRequestFactory.GetApiAlarmsBrowseRequest(language, count, alarm_id, filters);
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             return JsonConvert.DeserializeObject<ApiAlarmsBrowseResponse>(response);
         }
 
@@ -3714,7 +3714,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         ///                     </param>
         /// <param name="alarm_id">(optional) The CPU alarm ID for which the user wants to return the data. If this is provided, no count parameter can be provided as filter.</param>
         /// <param name="filters">(optional) Optional object that contains parameters to filter the response.</param>
-        public ApiAlarmsBrowseResponse ApiAlarmsBrowse(CultureInfo language, int? count = null, string alarm_id = null, ApiAlarms_RequestFilters filters = null) => ApiAlarmsBrowseAsync(language, count, alarm_id, filters).GetAwaiter().GetResult();
+        public ApiAlarmsBrowseResponse ApiAlarmsBrowse(CultureInfo language, int? count = null, string alarm_id = null, ApiAlarms_RequestFilters filters = null) => Task.Run(() => ApiAlarmsBrowseAsync(language, count, alarm_id, filters)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a DiagnosticBuffer.Browse request
@@ -3727,7 +3727,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiDiagnosticBufferBrowseResponse> ApiDiagnosticBufferBrowseAsync(CultureInfo language, uint? count = null, ApiDiagnosticBuffer_RequestFilters filters = null, CancellationToken cancellationToken = default)
         {
             var req = _apiRequestFactory.GetApiDiagnosticBufferBrowseRequest(language, count, filters);
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             return JsonConvert.DeserializeObject<ApiDiagnosticBufferBrowseResponse>(response);
         }
         /// <summary>
@@ -3737,7 +3737,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="count">(optional) The maximum number of diagnostic buffer entries to be requested. Default value: 50. A count of 0 will omit any diagnostic buffer entries from the response</param>
         /// <param name="filters">(optional) ApiDiagnosticBufferBrowse_RequestFilters representing various filtering possibilities.</param>
         /// <returns>ApiDiagnosticBufferBrowseResponse</returns>
-        public ApiDiagnosticBufferBrowseResponse ApiDiagnosticBufferBrowse(CultureInfo language, uint? count = null, ApiDiagnosticBuffer_RequestFilters filters = null) => ApiDiagnosticBufferBrowseAsync(language, count, filters).GetAwaiter().GetResult();
+        public ApiDiagnosticBufferBrowseResponse ApiDiagnosticBufferBrowse(CultureInfo language, uint? count = null, ApiDiagnosticBuffer_RequestFilters filters = null) => Task.Run(() => ApiDiagnosticBufferBrowseAsync(language, count, filters)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a Techology.Read Request 
@@ -3749,7 +3749,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiResultResponse<T>> TechnologyReadAsync<T>(string var, ApiPlcDataRepresentation? mode = null, CancellationToken cancellationToken = default)
         {
             var req = _apiRequestFactory.GetTechnologyReadRequest(var, mode);
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var responseObj = JsonConvert.DeserializeObject<ApiResultResponse<T>>(response);
             return responseObj;
         }
@@ -3760,7 +3760,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="var">Name of the technology object to be read</param>
         /// <param name="mode">Determines the response format for this method. See the param for more details</param>
         /// <returns>A generic ApiResultResponse: object with the value for the variables value to be read</returns>
-        public ApiResultResponse<T> TechnologyRead<T>(string var, ApiPlcDataRepresentation? mode = null) => TechnologyReadAsync<T>(var, mode).GetAwaiter().GetResult();
+        public ApiResultResponse<T> TechnologyRead<T>(string var, ApiPlcDataRepresentation? mode = null) => Task.Run(() => TechnologyReadAsync<T>(var, mode)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebServer.ReadResponseHeaders request
@@ -3770,7 +3770,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiWebServerReadResponseHeadersResponse> ApiWebServerReadResponseHeadersAsync(CancellationToken cancellationToken = default)
         {
             var req = _apiRequestFactory.GetApiWebServerReadResponseHeadersRequest();
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             return JsonConvert.DeserializeObject<ApiWebServerReadResponseHeadersResponse>(response);
         }
 
@@ -3778,7 +3778,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// Send a WebServer.ReadResponseHeaders request
         /// </summary>
         /// <returns>ApiWebServerReadCustomHttpHeadersResponse</returns>
-        public ApiWebServerReadResponseHeadersResponse ApiWebServerReadResponseHeaders() => ApiWebServerReadResponseHeadersAsync().GetAwaiter().GetResult();
+        public ApiWebServerReadResponseHeadersResponse ApiWebServerReadResponseHeaders() => Task.Run(() => ApiWebServerReadResponseHeadersAsync()).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebServer.ChangeResponseHeaders request
@@ -3789,13 +3789,13 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTrueOnSuccessResponse> ApiWebServerChangeResponseHeadersAsync(string header = null, string pattern = "~**/*", CancellationToken cancellationToken = default)
         {
             var req = _apiRequestFactory.GetApiWebServerChangeResponseHeadersRequest(header, pattern);
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             return JsonConvert.DeserializeObject<ApiTrueOnSuccessResponse>(response);
         }
         /// <summary>
         /// Send a WebServer.ChangeResponseHeaders request
         /// </summary>
-        public ApiTrueOnSuccessResponse ApiWebServerChangeResponseHeaders(string header = null, string pattern = "~**/*") => ApiWebServerChangeResponseHeadersAsync(header, pattern).GetAwaiter().GetResult();
+        public ApiTrueOnSuccessResponse ApiWebServerChangeResponseHeaders(string header = null, string pattern = "~**/*") => Task.Run(() => ApiWebServerChangeResponseHeadersAsync(header, pattern)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a Redundancy.ReadSyncupProgress request
@@ -3804,14 +3804,14 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiRedundancyReadSyncupProgressResponse> ApiRedundancyReadSyncupProgressAsync(CancellationToken cancellationToken = default)
         {
             var req = _apiRequestFactory.GetApiRedundancyReadSyncupProgressRequest();
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             return JsonConvert.DeserializeObject<ApiRedundancyReadSyncupProgressResponse>(response);
         }
         /// <summary>
         /// Send a Redundancy.ReadSyncupProgress request
         /// </summary>
         /// <returns>ApiRedundancyReadSyncupProgressResponse</returns>
-        public ApiRedundancyReadSyncupProgressResponse ApiRedundancyReadSyncupProgress() => ApiRedundancyReadSyncupProgressAsync().GetAwaiter().GetResult();
+        public ApiRedundancyReadSyncupProgressResponse ApiRedundancyReadSyncupProgress() => Task.Run(() => ApiRedundancyReadSyncupProgressAsync()).GetAwaiter().GetResult();
 
         /// <summary>
         /// This method returns a complete list of all technology objects that are configured on the PLC.
@@ -3820,7 +3820,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTechnologyBrowseObjectsResponse> TechnologyBrowseObjectsAsync(CancellationToken cancellationToken = default)
         {
             var req = _apiRequestFactory.GetTechnologyBrowseObjectsRequest();
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             return JsonConvert.DeserializeObject<ApiTechnologyBrowseObjectsResponse>(response);
         }
 
@@ -3828,7 +3828,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// This method returns a complete list of all technology objects that are configured on the PLC.
         /// </summary>
         /// <returns>ApiTechnologyBrowseObjectsResponse</returns>
-        public ApiTechnologyBrowseObjectsResponse TechnologyBrowseObjects() => TechnologyBrowseObjectsAsync().GetAwaiter().GetResult();
+        public ApiTechnologyBrowseObjectsResponse TechnologyBrowseObjects() => Task.Run(() => TechnologyBrowseObjectsAsync()).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a Redundancy.ReadSystemInformation request
@@ -3837,14 +3837,14 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiRedundancyReadSystemInformationResponse> ApiRedundancyReadSystemInformationAsync(CancellationToken cancellationToken = default)
         {
             var req = _apiRequestFactory.GetApiRedundancyReadSystemInformationRequest();
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             return JsonConvert.DeserializeObject<ApiRedundancyReadSystemInformationResponse>(response);
         }
         /// <summary>
         /// Send a Redundancy.ReadSystemInformation request
         /// </summary>
         /// <returns>ApiRedundancyReadSystemInformationResponse</returns>
-        public ApiRedundancyReadSystemInformationResponse ApiRedundancyReadSystemInformation() => ApiRedundancyReadSystemInformationAsync().GetAwaiter().GetResult();
+        public ApiRedundancyReadSystemInformationResponse ApiRedundancyReadSystemInformation() => Task.Run(() => ApiRedundancyReadSystemInformationAsync()).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a Redundancy.ReadSystemState request
@@ -3854,14 +3854,14 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiRedundancyReadSystemStateResponse> ApiRedundancyReadSystemStateAsync(CancellationToken cancellationToken = default)
         {
             var req = _apiRequestFactory.GetApiRedundancyReadSystemStateRequest();
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             return JsonConvert.DeserializeObject<ApiRedundancyReadSystemStateResponse>(response);
         }
         /// <summary>
         /// Send a Redundancy.ReadSystemState request
         /// </summary>
         /// <returns>ApiDiagnosticBufferBrowseResponse</returns>
-        public ApiRedundancyReadSystemStateResponse ApiRedundancyReadSystemState() => ApiRedundancyReadSystemStateAsync().GetAwaiter().GetResult();
+        public ApiRedundancyReadSystemStateResponse ApiRedundancyReadSystemState() => Task.Run(() => ApiRedundancyReadSystemStateAsync()).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a Redundancy.RequestChangeSystemState request
@@ -3872,7 +3872,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTrueOnSuccessResponse> ApiRedundancyRequestChangeSystemStateAsync(ApiPlcRedundancySystemState state, CancellationToken cancellationToken = default)
         {
             var req = _apiRequestFactory.GetApiRedundancyRequestChangeSystemStateRequest(state);
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             return JsonConvert.DeserializeObject<ApiTrueOnSuccessResponse>(response);
         }
 
@@ -3881,7 +3881,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// </summary>
         /// <param name="state">The requested system state for the R/H system.</param>
         /// <returns>ApiTrueOnSuccessResponse</returns>
-        public ApiTrueOnSuccessResponse ApiRedundancyRequestChangeSystemState(ApiPlcRedundancySystemState state) => ApiRedundancyRequestChangeSystemStateAsync(state).GetAwaiter().GetResult();
+        public ApiTrueOnSuccessResponse ApiRedundancyRequestChangeSystemState(ApiPlcRedundancySystemState state) => Task.Run(() => ApiRedundancyRequestChangeSystemStateAsync(state)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.SetVersion request
@@ -3893,7 +3893,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTrueOnSuccessResponse> ApiWebAppSetVersionAsync(string webAppName, string version, CancellationToken cancellationToken = default)
         {
             var req = _apiRequestFactory.GetApiWebAppSetVersionRequest(webAppName, version);
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             return JsonConvert.DeserializeObject<ApiTrueOnSuccessResponse>(response);
         }
 
@@ -3903,7 +3903,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="webAppName">The application in which the resource is located.</param>
         /// <param name="version">The version of the application. The string may be empty to reset the version string.</param>
         /// <returns>ApiTrueOnSuccessResponse</returns>
-        public ApiTrueOnSuccessResponse ApiWebAppSetVersion(string webAppName, string version) => ApiWebAppSetVersionAsync(webAppName, version).GetAwaiter().GetResult();
+        public ApiTrueOnSuccessResponse ApiWebAppSetVersion(string webAppName, string version) => Task.Run(() => ApiWebAppSetVersionAsync(webAppName, version)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a WebApp.SetUrlRedirectMode request
@@ -3915,7 +3915,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTrueOnSuccessResponse> ApiWebAppSetUrlRedirectModeAsync(string webAppName, ApiWebAppRedirectMode redirect_mode, CancellationToken cancellationToken = default)
         {
             var req = _apiRequestFactory.GetApiWebAppSetUrlRedirectModeRequest(webAppName, redirect_mode);
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             return JsonConvert.DeserializeObject<ApiTrueOnSuccessResponse>(response);
         }
 
@@ -3925,7 +3925,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="webAppName">The application for which the redirect mode shall be changed.</param>
         /// <param name="redirect_mode">The redirect mode of the application. </param>
         /// <returns>ApiTrueOnSuccessResponse</returns>
-        public ApiTrueOnSuccessResponse ApiWebAppSetUrlRedirectMode(string webAppName, ApiWebAppRedirectMode redirect_mode) => ApiWebAppSetUrlRedirectModeAsync(webAppName, redirect_mode).GetAwaiter().GetResult();
+        public ApiTrueOnSuccessResponse ApiWebAppSetUrlRedirectMode(string webAppName, ApiWebAppRedirectMode redirect_mode) => Task.Run(() => ApiWebAppSetUrlRedirectModeAsync(webAppName, redirect_mode)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a Plc.ReadCpuType request
@@ -3935,7 +3935,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiPlcReadCpuTypeResponse> ApiGetPlcCpuTypeAsync(CancellationToken cancellationToken = default)
         {
             var req = _apiRequestFactory.GetApiPlcReadCpuTypeRequest();
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             return JsonConvert.DeserializeObject<ApiPlcReadCpuTypeResponse>(response);
         }
 
@@ -3943,7 +3943,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// Send a Plc.ReadCpuType request
         /// </summary>
         /// <returns>ApiPlcReadCpuTypeResponse</returns>
-        public ApiPlcReadCpuTypeResponse ApiGetPlcCpuType() => ApiGetPlcCpuTypeAsync().GetAwaiter().GetResult();
+        public ApiPlcReadCpuTypeResponse ApiGetPlcCpuType() => Task.Run(() => ApiGetPlcCpuTypeAsync()).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a Plc.ReadStationName request
@@ -3952,7 +3952,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiPlcReadStationNameResponse> ApiGetPlcStationNameAsync(CancellationToken cancellationToken = default)
         {
             var req = _apiRequestFactory.GetApiPlcReadStationNameRequest();
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             return JsonConvert.DeserializeObject<ApiPlcReadStationNameResponse>(response);
         }
 
@@ -3960,7 +3960,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// Send a Plc.ReadStationName request
         /// </summary>
         /// <returns>ApiPlcReadStationNameResponse</returns>
-        public ApiPlcReadStationNameResponse ApiGetPlcStationName() => ApiGetPlcStationNameAsync().GetAwaiter().GetResult();
+        public ApiPlcReadStationNameResponse ApiGetPlcStationName() => Task.Run(() => ApiGetPlcStationNameAsync()).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a Plc.ReadModuleName request
@@ -3973,7 +3973,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiPlcReadModuleNameResponse> ApiGetPlcModuleNameAsync(ApiPlcRedundancyId redundancyId = ApiPlcRedundancyId.StandardPLC, CancellationToken cancellationToken = default)
         {
             var req = _apiRequestFactory.GetApiPlcReadModuleNameRequest(redundancyId);
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             return JsonConvert.DeserializeObject<ApiPlcReadModuleNameResponse>(response);
         }
 
@@ -3984,7 +3984,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// The Redundancy ID parameter must be present when the request is executed on an R/H PLC. It must either have a value of 1 or 2. <br/> 
         /// On non-R/H PLCs, the parameter must not be part of the request.</param>
         /// <returns>ApiPlcReadModuleNameResponse</returns>
-        public ApiPlcReadModuleNameResponse ApiGetPlcModuleName(ApiPlcRedundancyId redundancyId = ApiPlcRedundancyId.StandardPLC) => ApiGetPlcModuleNameAsync(redundancyId).GetAwaiter().GetResult();
+        public ApiPlcReadModuleNameResponse ApiGetPlcModuleName(ApiPlcRedundancyId redundancyId = ApiPlcRedundancyId.StandardPLC) => Task.Run(() => ApiGetPlcModuleNameAsync(redundancyId)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a GetSessionInfo request
@@ -3994,7 +3994,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiSessionInfoResponse> ApiGetSessionInfoAsync(CancellationToken cancellationToken = default)
         {
             var req = _apiRequestFactory.GetApiGetSessionInfoRequest();
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             return JsonConvert.DeserializeObject<ApiSessionInfoResponse>(response);
         }
 
@@ -4002,7 +4002,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// Send a GetSessionInfo request
         /// </summary>
         /// <returns>ApiSessionInfoResponse</returns>
-        public ApiSessionInfoResponse ApiGetSessionInfo() => ApiGetSessionInfoAsync().GetAwaiter().GetResult();
+        public ApiSessionInfoResponse ApiGetSessionInfo() => Task.Run(() => ApiGetSessionInfoAsync()).GetAwaiter().GetResult();
 
         /// <summary>
         /// Cancel the outstanding requests of the HttpClient
@@ -4019,7 +4019,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<CommunicationProtocolResourcesResponse> CommunicationReadProtocolResourcesAsync(CancellationToken cancellationToken = default)
         {
             var req = _apiRequestFactory.GetCommunicationReadProtocolResourcesRequest();
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             return JsonConvert.DeserializeObject<CommunicationProtocolResourcesResponse>(response);
         }
 
@@ -4027,7 +4027,63 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// Send a Communication.ReadProtocolResources request
         /// </summary>
         /// <returns>CommunicationProtocolResourcesResponse</returns>
-        public CommunicationProtocolResourcesResponse CommunicationReadProtocolResources() => CommunicationReadProtocolResourcesAsync().GetAwaiter().GetResult();
+        public CommunicationProtocolResourcesResponse CommunicationReadProtocolResources() => Task.Run(() => CommunicationReadProtocolResourcesAsync()).GetAwaiter().GetResult();
+
+        /// <inheritdoc />
+        public async Task<CommunicationDnsClientSettingsResponse> CommunicationReadDnsClientSettingsAsync(CancellationToken cancellationToken = default)
+        {
+            var request = _apiRequestFactory.GetCommunicationReadDnsClientSettingsRequest();
+            var response = await SendPostRequestAsync(request, cancellationToken).ConfigureAwait(false);
+            return JsonConvert.DeserializeObject<CommunicationDnsClientSettingsResponse>(response);
+        }
+
+        /// <inheritdoc />
+        public CommunicationDnsClientSettingsResponse CommunicationReadDnsClientSettings() => Task.Run(() => CommunicationReadDnsClientSettingsAsync()).GetAwaiter().GetResult();
+
+        /// <inheritdoc />
+        public async Task<CommunicationInterfaceSettingsResponse> CommunicationReadInterfaceSettingsAsync(uint hwid, CancellationToken cancellationToken = default)
+        {
+            var request = _apiRequestFactory.GetCommunicationReadInterfaceSettingsRequest(hwid);
+            var response = await SendPostRequestAsync(request, cancellationToken).ConfigureAwait(false);
+            return JsonConvert.DeserializeObject<CommunicationInterfaceSettingsResponse>(response);
+        }
+
+        /// <inheritdoc />
+        public CommunicationInterfaceSettingsResponse CommunicationReadInterfaceSettings(uint hwid) => Task.Run(() => CommunicationReadInterfaceSettingsAsync(hwid)).GetAwaiter().GetResult();
+
+        /// <inheritdoc />
+        public async Task<CommunicationConnectionResourcesResponse> CommunicationReadConnectionResourcesAsync(CancellationToken cancellationToken = default)
+        {
+            var request = _apiRequestFactory.GetCommunicationReadConnectionResourcesRequest();
+            var response = await SendPostRequestAsync(request, cancellationToken).ConfigureAwait(false);
+            return JsonConvert.DeserializeObject<CommunicationConnectionResourcesResponse>(response);
+        }
+
+        /// <inheritdoc />
+        public CommunicationConnectionResourcesResponse CommunicationReadConnectionResources() => Task.Run(() => CommunicationReadConnectionResourcesAsync()).GetAwaiter().GetResult();
+
+        /// <inheritdoc />
+        public async Task<CommunicationActiveConnectionsResponse> CommunicationReadActiveConnectionsAsync(CultureInfo language, CancellationToken cancellationToken = default)
+        {
+            if (language == null) throw new ArgumentNullException(nameof(language));
+            var request = _apiRequestFactory.GetCommunicationReadActiveConnectionsRequest(language);
+            var response = await SendPostRequestAsync(request, cancellationToken).ConfigureAwait(false);
+            return JsonConvert.DeserializeObject<CommunicationActiveConnectionsResponse>(response);
+        }
+
+        /// <inheritdoc />
+        public CommunicationActiveConnectionsResponse CommunicationReadActiveConnections(CultureInfo language) => Task.Run(() => CommunicationReadActiveConnectionsAsync(language)).GetAwaiter().GetResult();
+
+        /// <inheritdoc />
+        public async Task<ApiTicketIdResponse> ModulesUpdateFirmwareAsync(uint hwid, CancellationToken cancellationToken = default)
+        {
+            var request = _apiRequestFactory.GetModulesUpdateFirmwareRequest(hwid);
+            var response = await SendPostRequestAsync(request, cancellationToken).ConfigureAwait(false);
+            return JsonConvert.DeserializeObject<ApiTicketIdResponse>(response);
+        }
+
+        /// <inheritdoc />
+        public ApiTicketIdResponse ModulesUpdateFirmware(uint hwid) => Task.Run(() => ModulesUpdateFirmwareAsync(hwid)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a Modules.Browse request
@@ -4039,7 +4095,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ModulesBrowseResponse> ModulesBrowseAsync(uint? hwid = null, string mode = null, CancellationToken cancellationToken = default)
         {
             var req = _apiRequestFactory.GetModulesBrowseRequest(hwid, mode);
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             return JsonConvert.DeserializeObject<ModulesBrowseResponse>(response);
         }
 
@@ -4049,7 +4105,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="hwid">​The hardware ID of the node you want to query. ​If the request does not contain a hwid​ parameter, Root is queried and all available central devices and distributed I/O systems of the CPU are output.</param>
         /// <param name="mode">mode (node, children), optional - defaults to children</param>
         /// <returns>ModulesBrowseResponse</returns>
-        public ModulesBrowseResponse ModulesBrowse(uint? hwid = null, string mode = null) => ModulesBrowseAsync(hwid, mode).GetAwaiter().GetResult();
+        public ModulesBrowseResponse ModulesBrowse(uint? hwid = null, string mode = null) => Task.Run(() => ModulesBrowseAsync(hwid, mode)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a Modules.Browse request
@@ -4060,7 +4116,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <returns>ModulesBrowseResponse</returns>
         public async Task<ModulesBrowseResponse> ModulesBrowseAsync(uint? hwid = null, ModulesBrowseMode? mode = null, CancellationToken cancellationToken = default)
         {
-            return await ModulesBrowseAsync(hwid, mode?.ToString().ToLower(), cancellationToken);
+            return await ModulesBrowseAsync(hwid, mode?.ToString().ToLower(), cancellationToken).ConfigureAwait(false);
         }
 
         /// <summary>
@@ -4069,7 +4125,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="hwid">​The hardware ID of the node you want to query. ​If the request does not contain a hwid​ parameter, Root is queried and all available central devices and distributed I/O systems of the CPU are output.</param>
         /// <param name="mode">mode (node, children), optional - defaults to children</param>
         /// <returns>ModulesBrowseResponse</returns>
-        public ModulesBrowseResponse ModulesBrowse(uint? hwid = null, ModulesBrowseMode? mode = null) => ModulesBrowseAsync(hwid, mode).GetAwaiter().GetResult();
+        public ModulesBrowseResponse ModulesBrowse(uint? hwid = null, ModulesBrowseMode? mode = null) => Task.Run(() => ModulesBrowseAsync(hwid, mode)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a Modules.ReadParameters request
@@ -4081,7 +4137,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ModulesParametersResponse> ModulesReadParametersAsync(uint hwid, ApiModules_RequestFilters filters = null, CancellationToken cancellationToken = default)
         {
             var req = _apiRequestFactory.GetModulesReadParametersRequest(hwid, filters);
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             return JsonConvert.DeserializeObject<ModulesParametersResponse>(response);
         }
 
@@ -4091,7 +4147,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="hwid">​Hardware ID of the node whose parameters you want to read out.</param>
         /// <param name="filters">​Optional object containing parameters for filtering the response.</param>
         /// <returns>ModulesParametersResponse</returns>
-        public ModulesParametersResponse ModulesReadParameters(uint hwid, ApiModules_RequestFilters filters = null) => ModulesReadParametersAsync(hwid, filters).GetAwaiter().GetResult();
+        public ModulesParametersResponse ModulesReadParameters(uint hwid, ApiModules_RequestFilters filters = null) => Task.Run(() => ModulesReadParametersAsync(hwid, filters)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a Modules.ReadIdentificationMaintenance request
@@ -4107,13 +4163,13 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
             switch (number)
             {
                 case 0:
-                    return await ModulesReadIdentificationMaintenanceAsync<ModulesIdentificationMaintenance_IM0_Data>(hwid, type, cancellationToken);
+                    return await ModulesReadIdentificationMaintenanceAsync<ModulesIdentificationMaintenance_IM0_Data>(hwid, type, cancellationToken).ConfigureAwait(false);
                 case 1:
-                    return await ModulesReadIdentificationMaintenanceAsync<ModulesIdentificationMaintenance_IM1_Data>(hwid, type, cancellationToken);
+                    return await ModulesReadIdentificationMaintenanceAsync<ModulesIdentificationMaintenance_IM1_Data>(hwid, type, cancellationToken).ConfigureAwait(false);
                 case 2:
-                    return await ModulesReadIdentificationMaintenanceAsync<ModulesIdentificationMaintenance_IM2_Data>(hwid, type, cancellationToken);
+                    return await ModulesReadIdentificationMaintenanceAsync<ModulesIdentificationMaintenance_IM2_Data>(hwid, type, cancellationToken).ConfigureAwait(false);
                 case 3:
-                    return await ModulesReadIdentificationMaintenanceAsync<ModulesIdentificationMaintenance_IM3_Data>(hwid, type, cancellationToken);
+                    return await ModulesReadIdentificationMaintenanceAsync<ModulesIdentificationMaintenance_IM3_Data>(hwid, type, cancellationToken).ConfigureAwait(false);
             }
             throw new ApiIMDataInvalidIndexException($"tried to access number: {number} - current max is: {3}");
         }
@@ -4127,7 +4183,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <returns>according ModulesIMxResponse (number)</returns>
         /// <exception cref="ApiIMDataInvalidIndexException">invalid <paramref name="number"/></exception>
         public object ModulesReadIdentificationMaintenance(uint hwid, uint number, string type)
-         => ModulesReadIdentificationMaintenanceAsync(hwid, number, type).GetAwaiter().GetResult();
+         => Task.Run(() => ModulesReadIdentificationMaintenanceAsync(hwid, number, type)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a Modules.ReadIdentificationMaintenance request
@@ -4155,7 +4211,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
                     throw new ApiIMDataInvalidIndexException($"{typeString}");
             }
             var req = _apiRequestFactory.GetModulesReadIdentificationMaintenanceRequest(hwid, number, type);
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             return JsonConvert.DeserializeObject<ModulesIMxResponse<T>>(response);
         }
 
@@ -4165,7 +4221,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="hwid">​Identification of the module or device for which you are reading out the IM data.</param>
         /// <param name="type">The type read out. The possible values depend on which of the data ​IM0​ to ​IM3​ you want to read out: ​"​actual​": The current data is read from the module. ​​configured​": The expected data is read from the hardware configuration.</param>
         public ModulesIMxResponse<T> ModulesReadIdentificationMaintenance<T>(uint hwid, string type) where T : class
-            => ModulesReadIdentificationMaintenanceAsync<T>(hwid, type).GetAwaiter().GetResult();
+            => Task.Run(() => ModulesReadIdentificationMaintenanceAsync<T>(hwid, type)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a Modules.ReadIdentificationMaintenance request
@@ -4178,7 +4234,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <exception cref="ApiIMDataInvalidIndexException">invalid <paramref name="number"/></exception>
         public async Task<object> ModulesReadIdentificationMaintenanceAsync(uint hwid, ModulesReadIdentificationMaintenanceNumber number, string type, CancellationToken cancellationToken = default)
         {
-            return await ModulesReadIdentificationMaintenanceAsync(hwid, (uint)number, type, cancellationToken);
+            return await ModulesReadIdentificationMaintenanceAsync(hwid, (uint)number, type, cancellationToken).ConfigureAwait(false);
         }
 
         /// <summary>
@@ -4190,7 +4246,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <returns>according ModulesIMxResponse (number)</returns>
         /// <exception cref="ApiIMDataInvalidIndexException">invalid <paramref name="number"/></exception>
         public object ModulesReadIdentificationMaintenance(uint hwid, ModulesReadIdentificationMaintenanceNumber number, string type)
-         => ModulesReadIdentificationMaintenanceAsync(hwid, number, type).GetAwaiter().GetResult();
+         => Task.Run(() => ModulesReadIdentificationMaintenanceAsync(hwid, number, type)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a Modules.ReadIdentificationMaintenance request
@@ -4203,7 +4259,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <exception cref="ApiIMDataInvalidIndexException">invalid <paramref name="number"/></exception>
         public async Task<object> ModulesReadIdentificationMaintenanceAsync(uint hwid, uint number, ModulesReadIdentificationMaintenanceType type, CancellationToken cancellationToken = default)
         {
-            return await ModulesReadIdentificationMaintenanceAsync(hwid, number, type.ToString().ToLower(), cancellationToken);
+            return await ModulesReadIdentificationMaintenanceAsync(hwid, number, type.ToString().ToLower(), cancellationToken).ConfigureAwait(false);
         }
 
         /// <summary>
@@ -4215,7 +4271,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <returns>according ModulesIMxResponse (number)</returns>
         /// <exception cref="ApiIMDataInvalidIndexException">invalid <paramref name="number"/></exception>
         public object ModulesReadIdentificationMaintenance(uint hwid, uint number, ModulesReadIdentificationMaintenanceType type)
-         => ModulesReadIdentificationMaintenanceAsync(hwid, number, type).GetAwaiter().GetResult();
+         => Task.Run(() => ModulesReadIdentificationMaintenanceAsync(hwid, number, type)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a Modules.ReadIdentificationMaintenance request
@@ -4223,7 +4279,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <returns>ModulesIMxResponse</returns>
         public async Task<ModulesIMxResponse<T>> ModulesReadIdentificationMaintenanceAsync<T>(uint hwid, ModulesReadIdentificationMaintenanceType type, CancellationToken cancellationToken = default) where T : class
         {
-            return await ModulesReadIdentificationMaintenanceAsync<T>(hwid, type.ToString().ToLower(), cancellationToken);
+            return await ModulesReadIdentificationMaintenanceAsync<T>(hwid, type.ToString().ToLower(), cancellationToken).ConfigureAwait(false);
         }
 
         /// <summary>
@@ -4232,7 +4288,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="hwid">​Identification of the module or device for which you are reading out the IM data.</param>
         /// <param name="type">The type read out. The possible values depend on which of the data ​IM0​ to ​IM3​ you want to read out: ​"​actual​": The current data is read from the module. ​​configured​": The expected data is read from the hardware configuration.</param>
         public ModulesIMxResponse<T> ModulesReadIdentificationMaintenance<T>(uint hwid, ModulesReadIdentificationMaintenanceType type) where T : class
-            => ModulesReadIdentificationMaintenanceAsync<T>(hwid, type).GetAwaiter().GetResult();
+            => Task.Run(() => ModulesReadIdentificationMaintenanceAsync<T>(hwid, type)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a Modules.ReadIdentificationMaintenance request
@@ -4245,7 +4301,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <exception cref="ApiIMDataInvalidIndexException">invalid number</exception>
         public async Task<object> ModulesReadIdentificationMaintenanceAsync(uint hwid, ModulesReadIdentificationMaintenanceNumber number, ModulesReadIdentificationMaintenanceType type, CancellationToken cancellationToken = default)
         {
-            return await ModulesReadIdentificationMaintenanceAsync(hwid, (uint)number, type, cancellationToken);
+            return await ModulesReadIdentificationMaintenanceAsync(hwid, (uint)number, type, cancellationToken).ConfigureAwait(false);
         }
 
         /// <summary>
@@ -4257,7 +4313,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <returns>according ModulesIMxResponse (number)</returns>
         /// <exception cref="ApiIMDataInvalidIndexException">invalid <paramref name="number"/></exception>
         public object ModulesReadIdentificationMaintenance(uint hwid, ModulesReadIdentificationMaintenanceNumber number, ModulesReadIdentificationMaintenanceType type)
-         => ModulesReadIdentificationMaintenanceAsync(hwid, number, type).GetAwaiter().GetResult();
+         => Task.Run(() => ModulesReadIdentificationMaintenanceAsync(hwid, number, type)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a Modules.FlashLeds request
@@ -4268,7 +4324,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ApiTrueOnSuccessResponse> ModulesFlashLedsAsync(uint hwid, CancellationToken cancellationToken = default)
         {
             var req = _apiRequestFactory.GetModulesFlashLedsRequest(hwid);
-            var responseString = await SendPostRequestAsync(req, cancellationToken);
+            var responseString = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             var apiTrueOnSuccessResponse = JsonConvert.DeserializeObject<ApiTrueOnSuccessResponse>(responseString);
             return apiTrueOnSuccessResponse;
         }
@@ -4278,7 +4334,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// </summary>
         /// <param name="hwid">​Hardware ID of the node for which the LEDs are to flash temporarily. </param>
         /// <returns>ApiTrueOnSuccessResponse</returns>
-        public ApiTrueOnSuccessResponse ModulesFlashLeds(uint hwid) => ModulesFlashLedsAsync(hwid).GetAwaiter().GetResult();
+        public ApiTrueOnSuccessResponse ModulesFlashLeds(uint hwid) => Task.Run(() => ModulesFlashLedsAsync(hwid)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a Modules.ReadLeds request
@@ -4289,7 +4345,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ModulesReadLedsResponse> ModulesReadLedsAsync(uint hwid, CancellationToken cancellationToken = default)
         {
             var req = _apiRequestFactory.GetModulesReadLedsRequest(hwid);
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             return JsonConvert.DeserializeObject<ModulesReadLedsResponse>(response);
         }
 
@@ -4298,7 +4354,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// </summary>
         /// <param name="hwid">​Hardware ID of the node for which the LEDs are to be read.</param>
         /// <returns>ModulesReadLedsResponse</returns>
-        public ModulesReadLedsResponse ModulesReadLeds(uint hwid) => ModulesReadLedsAsync(hwid).GetAwaiter().GetResult();
+        public ModulesReadLedsResponse ModulesReadLeds(uint hwid) => Task.Run(() => ModulesReadLedsAsync(hwid)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a Modules.ReadStatus request
@@ -4310,7 +4366,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ModulesStatusResponse> ModulesReadStatusAsync(uint hwid, CultureInfo language = null, CancellationToken cancellationToken = default)
         {
             var req = _apiRequestFactory.GetModulesReadStatusRequest(hwid, language);
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             return JsonConvert.DeserializeObject<ModulesStatusResponse>(response);
         }
 
@@ -4320,7 +4376,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <param name="hwid">​Hardware ID of the node whose status you want to read out.</param>
         /// <param name="language">​The project language of the output text. If the parameter is invalid or missing, no text is output. ​You can read out the available project languages using the ​Project.ReadLanguages ​method.</param>
         /// <returns>ModulesStatusResponse</returns>
-        public ModulesStatusResponse ModulesReadStatus(uint hwid, CultureInfo language = null) => ModulesReadStatusAsync(hwid, language).GetAwaiter().GetResult();
+        public ModulesStatusResponse ModulesReadStatus(uint hwid, CultureInfo language = null) => Task.Run(() => ModulesReadStatusAsync(hwid, language)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a Plc.ReadLoadMemoryInformation request
@@ -4331,7 +4387,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<PlcLoadMemoryInformationResponse> PlcReadLoadMemoryInformationAsync(ApiPlcRedundancyId? redundancyId = null, CancellationToken cancellationToken = default)
         {
             var req = _apiRequestFactory.GetPlcReadLoadMemoryInformationRequest(redundancyId);
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             return JsonConvert.DeserializeObject<PlcLoadMemoryInformationResponse>(response);
         }
 
@@ -4339,7 +4395,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// Send a Plc.ReadLoadMemoryInformation request
         /// </summary>
         /// <returns>PlcLoadMemoryInformationResponse</returns>
-        public PlcLoadMemoryInformationResponse PlcReadLoadMemoryInformation(ApiPlcRedundancyId? redundancyId = null) => PlcReadLoadMemoryInformationAsync(redundancyId).GetAwaiter().GetResult();
+        public PlcLoadMemoryInformationResponse PlcReadLoadMemoryInformation(ApiPlcRedundancyId? redundancyId = null) => Task.Run(() => PlcReadLoadMemoryInformationAsync(redundancyId)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a Plc.ReadRuntimeInformation request
@@ -4349,7 +4405,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<PlcRuntimeInformationResponse> PlcReadRuntimeInformationAsync(CancellationToken cancellationToken = default)
         {
             var req = _apiRequestFactory.GetPlcReadRuntimeInformationRequest();
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             return JsonConvert.DeserializeObject<PlcRuntimeInformationResponse>(response);
         }
 
@@ -4357,7 +4413,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// Send a Plc.ReadRuntimeInformation request
         /// </summary>
         /// <returns>PlcRuntimeInformationResponse</returns>
-        public PlcRuntimeInformationResponse PlcReadRuntimeInformation() => PlcReadRuntimeInformationAsync().GetAwaiter().GetResult();
+        public PlcRuntimeInformationResponse PlcReadRuntimeInformation() => Task.Run(() => PlcReadRuntimeInformationAsync()).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a Plc.ReadMemoryInformation request
@@ -4367,7 +4423,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<PlcMemoryInformationResponse> PlcReadMemoryInformationAsync(CancellationToken cancellationToken = default)
         {
             var req = _apiRequestFactory.GetPlcReadMemoryInformationRequest();
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             return JsonConvert.DeserializeObject<PlcMemoryInformationResponse>(response);
         }
 
@@ -4375,7 +4431,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// Send a Plc.ReadMemoryInformation request
         /// </summary>
         /// <returns>PlcMemoryInformationResponse</returns>
-        public PlcMemoryInformationResponse PlcReadMemoryInformation() => PlcReadMemoryInformationAsync().GetAwaiter().GetResult();
+        public PlcMemoryInformationResponse PlcReadMemoryInformation() => Task.Run(() => PlcReadMemoryInformationAsync()).GetAwaiter().GetResult();
 
         /// <summary>
         /// Send a Project.ReadInformation request
@@ -4385,7 +4441,7 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         public async Task<ProjectInformationResponse> ProjectReadInformationAsync(CancellationToken cancellationToken = default)
         {
             var req = _apiRequestFactory.GetProjectReadInformationRequest();
-            string response = await SendPostRequestAsync(req, cancellationToken);
+            string response = await SendPostRequestAsync(req, cancellationToken).ConfigureAwait(false);
             return JsonConvert.DeserializeObject<ProjectInformationResponse>(response);
         }
 
@@ -4393,6 +4449,6 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// Send a Project.ReadInformation request
         /// </summary>
         /// <returns>ProjectInformationResponse</returns>
-        public ProjectInformationResponse ProjectReadInformation() => ProjectReadInformationAsync().GetAwaiter().GetResult();
+        public ProjectInformationResponse ProjectReadInformation() => Task.Run(() => ProjectReadInformationAsync()).GetAwaiter().GetResult();
     }
 }

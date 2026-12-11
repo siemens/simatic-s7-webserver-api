@@ -749,6 +749,21 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.RequestHandling
         /// <returns></returns>
         IApiRequest GetCommunicationReadProtocolResourcesRequest(string jsonRpc = null, string id = null);
 
+        /// <summary>Build a Communication.ReadDnsClientSettings request.</summary>
+        IApiRequest GetCommunicationReadDnsClientSettingsRequest(string jsonRpc = null, string id = null);
+
+        /// <summary>Build a Communication.ReadInterfaceSettings request.</summary>
+        IApiRequest GetCommunicationReadInterfaceSettingsRequest(uint hwid, string jsonRpc = null, string id = null);
+
+        /// <summary>Build a Communication.ReadConnectionResources request.</summary>
+        IApiRequest GetCommunicationReadConnectionResourcesRequest(string jsonRpc = null, string id = null);
+
+        /// <summary>Build a Communication.ReadActiveConnections request.</summary>
+        IApiRequest GetCommunicationReadActiveConnectionsRequest(CultureInfo language, string jsonRpc = null, string id = null);
+
+        /// <summary>Build a Modules.UpdateFirmware request.</summary>
+        IApiRequest GetModulesUpdateFirmwareRequest(uint hwid, string jsonRpc = null, string id = null);
+
         /// <summary>
         /// Get a Modules.Browse request
         /// </summary>

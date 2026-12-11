@@ -40,6 +40,64 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.PlcProgram
         }
 
         /// <summary>
+        /// Send a PlcProgram.Read request for multiple variables using a bulk request.
+        /// </summary>
+        /// <param name="vars">Names of the variables to be read.</param>
+        /// <param name="plcProgramReadMode">Optional representation mode; defaults to simple.</param>
+        /// <param name="cancellationToken">Token used to cancel the operation.</param>
+        /// <returns>The bulk response containing the read responses.</returns>
+        public async Task<ApiBulkResponse> PlcProgramBulkReadAsync(IEnumerable<string> vars, ApiPlcDataRepresentation? plcProgramReadMode = null, CancellationToken cancellationToken = default(CancellationToken))
+        {
+            if (vars == null)
+            {
+                throw new ArgumentNullException(nameof(vars));
+            }
+            var requests = vars
+                .Select(var => _requestFactory.GetApiPlcProgramReadRequest(var, plcProgramReadMode))
+                .ToList();
+            if (requests.Count == 0)
+            {
+                return new ApiBulkResponse();
+            }
+            requests = _requestFactory.GetApiBulkRequestWithUniqueIds(requests).ToList();
+            return await _apiRequestHandler.ApiBulkAsync(requests, cancellationToken);
+        }
+
+        /// <summary>
+        /// Send a PlcProgram.Read request for multiple variables using a bulk request.
+        /// </summary>
+        /// <param name="vars">Variables to be read.</param>
+        /// <param name="plcProgramReadMode">Optional representation mode; defaults to simple.</param>
+        /// <param name="cancellationToken">Token used to cancel the operation.</param>
+        /// <returns>The bulk response containing the read responses.</returns>
+        public async Task<ApiBulkResponse> PlcProgramBulkReadAsync(IEnumerable<ApiPlcProgramData> vars, ApiPlcDataRepresentation? plcProgramReadMode = null, CancellationToken cancellationToken = default(CancellationToken))
+        {
+            if (vars == null)
+            {
+                throw new ArgumentNullException(nameof(vars));
+            }
+            return await PlcProgramBulkReadAsync(vars.Select(var => var.GetVarNameForMethods()), plcProgramReadMode, cancellationToken);
+        }
+
+        /// <summary>
+        /// Send a PlcProgram.Read request for multiple variables using a bulk request.
+        /// </summary>
+        /// <param name="vars">Names of the variables to be read.</param>
+        /// <param name="plcProgramReadMode">Optional representation mode; defaults to simple.</param>
+        /// <returns>The bulk response containing the read responses.</returns>
+        public ApiBulkResponse PlcProgramBulkRead(IEnumerable<string> vars, ApiPlcDataRepresentation? plcProgramReadMode = null) =>
+            PlcProgramBulkReadAsync(vars, plcProgramReadMode).GetAwaiter().GetResult();
+
+        /// <summary>
+        /// Send a PlcProgram.Read request for multiple variables using a bulk request.
+        /// </summary>
+        /// <param name="vars">Variables to be read.</param>
+        /// <param name="plcProgramReadMode">Optional representation mode; defaults to simple.</param>
+        /// <returns>The bulk response containing the read responses.</returns>
+        public ApiBulkResponse PlcProgramBulkRead(IEnumerable<ApiPlcProgramData> vars, ApiPlcDataRepresentation? plcProgramReadMode = null) =>
+            PlcProgramBulkReadAsync(vars, plcProgramReadMode).GetAwaiter().GetResult();
+
+        /// <summary>
         /// If plcProgramBrowseMode == ApiPlcProgramBrowseMode.Children: ELSE "normal PlcProgramBrowse implementation"
         /// PlcProgramBrowse that will add the Elements from the response to the children of given var, also adds the parents of var to the list of parents of the children and also var as parent
         /// </summary>

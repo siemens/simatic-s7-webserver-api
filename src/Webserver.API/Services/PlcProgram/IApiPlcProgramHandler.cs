@@ -4,6 +4,9 @@
 using Siemens.Simatic.S7.Webserver.API.Enums;
 using Siemens.Simatic.S7.Webserver.API.Models;
 using Siemens.Simatic.S7.Webserver.API.Models.Responses;
+using Siemens.Simatic.S7.Webserver.API.Services.RequestHandling;
+using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -88,5 +91,40 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.PlcProgram
         /// <param name="path">Fully qualified PLC symbolic path, such as <c>"DataTypes"."DTL"."DAY"</c>.</param>
         /// <returns>The final path item with its parent and child links populated.</returns>
         ApiPlcProgramData PlcProgramBrowseByPath(string path);
+
+        /// <summary>
+        /// Send a PlcProgram.Read request for multiple variables using a bulk request.
+        /// </summary>
+        /// <param name="vars">Names of the variables to be read.</param>
+        /// <param name="plcProgramReadMode">Optional representation mode; defaults to simple.</param>
+        /// <param name="cancellationToken">Token used to cancel the operation.</param>
+        /// <returns>The bulk response containing the read responses.</returns>
+        Task<ApiBulkResponse> PlcProgramBulkReadAsync(IEnumerable<string> vars, ApiPlcDataRepresentation? plcProgramReadMode = null, CancellationToken cancellationToken = default(CancellationToken));
+
+        /// <summary>
+        /// Send a PlcProgram.Read request for multiple variables using a bulk request.
+        /// </summary>
+        /// <param name="vars">Variables to be read.</param>
+        /// <param name="plcProgramReadMode">Optional representation mode; defaults to simple.</param>
+        /// <param name="cancellationToken">Token used to cancel the operation.</param>
+        /// <returns>The bulk response containing the read responses.</returns>
+        Task<ApiBulkResponse> PlcProgramBulkReadAsync(IEnumerable<ApiPlcProgramData> vars, ApiPlcDataRepresentation? plcProgramReadMode = null, CancellationToken cancellationToken = default(CancellationToken));
+
+        /// <summary>
+        /// Send a PlcProgram.Read request for multiple variables using a bulk request.
+        /// </summary>
+        /// <param name="vars">Names of the variables to be read.</param>
+        /// <param name="plcProgramReadMode">Optional representation mode; defaults to simple.</param>
+        /// <returns>The bulk response containing the read responses.</returns>
+        ApiBulkResponse PlcProgramBulkRead(IEnumerable<string> vars, ApiPlcDataRepresentation? plcProgramReadMode = null);
+
+        /// <summary>
+        /// Send a PlcProgram.Read request for multiple variables using a bulk request.
+        /// </summary>
+        /// <param name="vars">Variables to be read.</param>
+        /// <param name="plcProgramReadMode">Optional representation mode; defaults to simple.</param>
+        /// <returns>The bulk response containing the read responses.</returns>
+        ApiBulkResponse PlcProgramBulkRead(IEnumerable<ApiPlcProgramData> vars, ApiPlcDataRepresentation? plcProgramReadMode = null);
+
     }
 }

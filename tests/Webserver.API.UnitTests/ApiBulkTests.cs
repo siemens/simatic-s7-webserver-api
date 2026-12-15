@@ -2,15 +2,20 @@
 //
 // SPDX-License-Identifier: MIT
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using Newtonsoft.Json.Serialization;
 using NUnit.Framework;
 using RichardSzalay.MockHttp;
+using Siemens.Simatic.S7.Webserver.API.Enums;
 using Siemens.Simatic.S7.Webserver.API.Exceptions;
+using Siemens.Simatic.S7.Webserver.API.Models;
 using Siemens.Simatic.S7.Webserver.API.Models.Requests;
+using Siemens.Simatic.S7.Webserver.API.Services.PlcProgram;
 using Siemens.Simatic.S7.Webserver.API.Services.RequestHandling;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
 using System.Net.Http;
 using System.Text;
 using System.Threading.Tasks;
@@ -264,6 +269,80 @@ namespace Webserver.API.UnitTests
             requests.Add(new ApiRequest("Api.Ping100SizeUsingCharsEx", "2.0", ReqIdGenerator.Generate()));
             var response = await TestHandler.ApiBulkAsync(requests);
             Assert.That(response.SuccessfulResponses.Count(), Is.EqualTo(2 * 100)); // 5 requests, the answer (105) has 100 success
+        }
+
+        [TestCase(false, false)]
+        [TestCase(false, true)]
+        [TestCase(true, false)]
+        [TestCase(true, true)]
+        public async Task PlcProgramBulkRead_ThreeVariables_ReturnsOneResponsePerVariable(bool useData, bool synchronous)
+        {
+            var mockHttp = new MockHttpMessageHandler();
+            string requestBody = null;
+            mockHttp.When(HttpMethod.Post, $"https://{Ip}/api/jsonrpc")
+                .Respond(request =>
+                {
+                    requestBody = request.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+                    var responses = new JArray();
+                    foreach (var apiRequest in JArray.Parse(requestBody))
+                    {
+                        responses.Add(new JObject
+                        {
+                            ["jsonrpc"] = "2.0",
+                            ["id"] = apiRequest["id"],
+                            ["result"] = true
+                        });
+                    }
+                    return new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent(responses.ToString(), Encoding.UTF8, "application/json")
+                    };
+                });
+            var client = new HttpClient(mockHttp)
+            {
+                BaseAddress = new Uri($"https://{Ip}")
+            };
+            TestHandler = new ApiHttpClientRequestHandler(client, ApiRequestFactory, ApiResponseChecker, ApiRequestSplitter);
+            var vars = new List<string> { "\"DB\".\"A\"", "\"DB\".\"B\"", "\"DB\".\"C\"" };
+
+            var handler = new ApiPlcProgramHandler(TestHandler, ApiRequestFactory);
+            var parent = new ApiPlcProgramData { Name = "DB" };
+            var data = new[] { "A", "B", "C" }.Select(name => new ApiPlcProgramData
+            {
+                Name = name,
+                Parents = new List<ApiPlcProgramData> { parent }
+            });
+            var response = useData
+                ? (synchronous
+                    ? handler.PlcProgramBulkRead(data, ApiPlcDataRepresentation.Raw)
+                    : await handler.PlcProgramBulkReadAsync(data, ApiPlcDataRepresentation.Raw))
+                : (synchronous
+                    ? handler.PlcProgramBulkRead(vars, ApiPlcDataRepresentation.Raw)
+                    : await handler.PlcProgramBulkReadAsync(vars, ApiPlcDataRepresentation.Raw));
+
+            Assert.That(response.SuccessfulResponses.Count(), Is.EqualTo(vars.Count));
+            Assert.That(requestBody, Does.Contain("\"method\":\"PlcProgram.Read\""));
+            Assert.That(requestBody, Does.Contain("\"var\":\"\\\"DB\\\".\\\"A\\\"\""));
+            Assert.That(requestBody, Does.Contain("\"var\":\"\\\"DB\\\".\\\"B\\\"\""));
+            Assert.That(requestBody, Does.Contain("\"var\":\"\\\"DB\\\".\\\"C\\\"\""));
+            var requests = JArray.Parse(requestBody);
+            Assert.That(requests.Select(request => (string)request["id"]).Distinct().Count(), Is.EqualTo(vars.Count));
+            Assert.That(requests.All(request => (string)request["params"]["mode"] == "raw"), Is.True);
+        }
+
+        [Test]
+        public async Task PlcProgramBulkReadAsync_EmptyInputs_ReturnsEmptyResponsesWithoutSending()
+        {
+            var mockHttp = new MockHttpMessageHandler();
+            var client = new HttpClient(mockHttp) { BaseAddress = new Uri($"https://{Ip}") };
+            var requestHandler = new ApiHttpClientRequestHandler(client, ApiRequestFactory, ApiResponseChecker, ApiRequestSplitter);
+            var handler = new ApiPlcProgramHandler(requestHandler, ApiRequestFactory);
+
+            var namesResponse = await handler.PlcProgramBulkReadAsync(Array.Empty<string>());
+            var dataResponse = await handler.PlcProgramBulkReadAsync(Array.Empty<ApiPlcProgramData>());
+
+            Assert.That(namesResponse.SuccessfulResponses, Is.Empty);
+            Assert.That(dataResponse.SuccessfulResponses, Is.Empty);
         }
     }
 }

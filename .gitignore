@@ -26,3 +26,7 @@ build/
 # Local integration and smoke tests (not tracked)
 tests/Webserver.API.IntegrationTests/
 tests/Webserver.API.SmokeTests/
+
+Export-PrAdditions.ps1
+Export-PrAdditions.Tests.ps1
+README_PrAdditions.md

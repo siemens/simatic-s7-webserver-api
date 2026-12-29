@@ -86,7 +86,9 @@ namespace Siemens.Simatic.S7.Webserver.API.Services.FileHandling
                 throw new DirectoryNotFoundException($"the given directory at {Environment.NewLine}{pathToDownloadDirectory}{Environment.NewLine} has not been found!");
             }
             var ticketId = (await ApiRequestHandler.DatalogsDownloadAndClearAsync(resource, cancellationToken).ConfigureAwait(false)).Result;
-            return (await ApiTicketHandler.HandleDownloadAsync(ticketId, pathToDownloadDirectory, overwriteExistingFile, cancellationToken).ConfigureAwait(false)).File_Downloaded;
+            var extractedName = string.IsNullOrEmpty(resource) ? null : resource.Substring(resource.LastIndexOf('/') + 1);
+            var fileName = string.IsNullOrWhiteSpace(extractedName) ? null : extractedName;
+            return (await ApiTicketHandler.HandleDownloadAsync(ticketId, pathToDownloadDirectory, fileName, fileName != null ? "" : null, overwriteExistingFile, cancellationToken).ConfigureAwait(false)).File_Downloaded;
         }
 
         /// <summary>
